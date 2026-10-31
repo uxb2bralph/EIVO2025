@@ -46,7 +46,7 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
         }
 
@@ -60,7 +60,7 @@ namespace Business.Helper.InvoiceProcessor
                 uploadData.PreserveWhitespace = true;
                 if (crypto.VerifyXmlSignature(uploadData))
                 {
-                    InvoiceRoot invoice = uploadData.TrimAll().ConvertTo<InvoiceRoot>();
+                    InvoiceRoot invoice = ParseUploadData(uploadData.TrimAll());
                     ///憑證資料檢查
                     ///
                     token = models.GetTable<OrganizationToken>().Where(t => t.Thumbprint == crypto.SignerCertificate.Thumbprint).FirstOrDefault();
@@ -84,8 +84,62 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
+        }
+
+        /// <summary>
+        /// 反序列化上傳的發票資料；失敗時改以可辨識的訊息回報(含出錯的發票號碼與實際原因)，
+        /// 避免 XmlSerializer 僅回覆 "There is an error in the XML document."。
+        /// </summary>
+        private static InvoiceRoot ParseUploadData(XmlNode uploadData)
+        {
+            try
+            {
+                return uploadData.ConvertTo<InvoiceRoot>();
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidDataException($"發票資料格式錯誤!!{DescribeInvalidInvoice(uploadData)}原因:{ex.GetBaseException().Message}", ex);
+            }
+        }
+
+        /// <summary>
+        /// 逐筆試解析以找出出錯的發票，僅在解析失敗時執行。
+        /// </summary>
+        private static String DescribeInvalidInvoice(XmlNode uploadData)
+        {
+            try
+            {
+                XmlNodeList? items = uploadData.SelectNodes("//Invoice");
+                if (items == null)
+                {
+                    return String.Empty;
+                }
+
+                for (int idx = 0; idx < items.Count; idx++)
+                {
+                    XmlNode item = items[idx]!;
+                    XmlDocument probe = new XmlDocument();
+                    probe.AppendChild(probe.CreateElement("InvoiceRoot"));
+                    probe.DocumentElement!.AppendChild(probe.ImportNode(item, true));
+
+                    try
+                    {
+                        probe.ConvertTo<InvoiceRoot>();
+                    }
+                    catch
+                    {
+                        return $"(第 {idx + 1} 筆,發票號碼:{item.SelectSingleNode("InvoiceNumber")?.InnerText})";
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Warn(ex);
+            }
+
+            return String.Empty;
         }
 
         private static void UploadInvoiceAutoTrackNoCore(this InvoiceManagerV2 models, Root result, OrganizationToken token, InvoiceRoot invoice)
@@ -328,7 +382,7 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
         }
 
@@ -434,7 +488,7 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
 
         }
@@ -535,7 +589,7 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
 
         }
@@ -624,7 +678,7 @@ namespace Business.Helper.InvoiceProcessor
             catch (Exception ex)
             {
                 Logger.Error(ex);
-                result.Result.message = ex.Message;
+                result.Result.message = ex.GetBaseException().Message;
             }
         }
 

@@ -160,23 +160,18 @@ namespace ModelCore.Helper
                 docItems = docItems.Where(d => d.ChannelID == (int)channelID);
             }
 
-            if (clientID != null)
-            {
-                docItems = docItems.Join(models.GetTable<DocumentOwner>().Where(o => o.ClientID == clientID), d => d.DocID, o => o.DocID, (d, o) => d);
-            }
-
-            IQueryable<InvoiceItem> items = models.GetTable<DocumentSubscriptionQueue>()
+            IQueryable<InvoiceItem> queryItems = models.GetTable<DocumentSubscriptionQueue>()
                 .Join(docItems, s => s.DocID, d => d.DocID, (s, d) => d)
-                .Join(models.GetTable<InvoiceItem>(), d => d.DocID, i => i.InvoiceID, (d, i) => i);
-            IQueryable<InvoiceItem> queryItems = items.AsNoTracking();
+                .Join(models.GetTable<InvoiceItem>(), d => d.DocID, i => i.InvoiceID, (d, i) => i)
+                .AsNoTracking();
 
             if (sellerID.HasValue)
             {
-                queryItems = items.Where(i => i.SellerID == sellerID);
+                queryItems = queryItems.Where(i => i.SellerID == sellerID);
             }
             else if (agentID.HasValue)
             {
-                queryItems = models.GetInvoiceByAgent(items, agentID.Value, issuerOnly);
+                queryItems = models.GetInvoiceByAgent(queryItems, agentID.Value, issuerOnly);
             }
 
             return queryItems;

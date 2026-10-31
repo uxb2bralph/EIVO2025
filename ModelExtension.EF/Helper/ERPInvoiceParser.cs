@@ -86,10 +86,12 @@ namespace ModelCore.Helper
             {
                 String[] column;
                 String? line;
+                int lineNo = 0;
                 List<String> lines = new List<string>();
                 // Read the file and display it line by line.
                 while ((line = sr.ReadLine()) != null)
                 {
+                    lineNo++;
                     lines.Clear();
                     column = line.FromCsvLine(container: lines);
                     if (column == null || column.Length < 1)
@@ -100,22 +102,17 @@ namespace ModelCore.Helper
                     switch (column[0].ToUpper())
                     {
                         case "H":
+                            checkColumnCount(ref column, CSV_H_Length, lineNo, line);
                             _seller = column;
                             break;
 
                         case "M":
-                            if (column.Length < CSV_M_Length)
-                            {
-                                Array.Resize(ref column, CSV_M_Length);
-                            }
-                            buildInvoice(column);
+                            checkColumnCount(ref column, CSV_M_Length, lineNo, line);
+                            buildInvoice(column, lineNo);
                             break;
 
                         case "D":
-                            if (column.Length < CSV_D_Length)
-                            {
-                                Array.Resize(ref column, CSV_D_Length);
-                            }
+                            checkColumnCount(ref column, CSV_D_Length, lineNo, line);
                             buildInvoiceDetails(column);
                             break;
                     }
@@ -125,7 +122,45 @@ namespace ModelCore.Helper
             return _root;
         }
 
-        private void buildInvoice(string[] column)
+        /// <summary>
+        /// 檢查欄位數：不足時補齊；多出時若非全為空白，表示資料已錯位（常見原因為欄位內含逗號卻未以雙引號包覆），直接擲出例外中止處理。
+        /// </summary>
+        private static void checkColumnCount(ref String[] column, int expectedLength, int lineNo, String line)
+        {
+            if (column.Length < expectedLength)
+            {
+                Array.Resize(ref column, expectedLength);
+                return;
+            }
+
+            if (column.Length > expectedLength)
+            {
+                // 容許行尾多餘分隔符號所產生的空白欄位
+                for (int i = expectedLength; i < column.Length; i++)
+                {
+                    if (!String.IsNullOrWhiteSpace(column[i]))
+                    {
+                        throw new InvalidDataException(
+                            $"第 {lineNo} 行({column[0]})欄位數不符，應為 {expectedLength} 欄，實得 {column.Length} 欄；資料可能因欄位內含逗號未以雙引號(\")包覆而整列錯位：\r\n{line}");
+                    }
+                }
+                Array.Resize(ref column, expectedLength);
+            }
+        }
+
+        /// <summary>
+        /// 檢查僅接受 0~255 的旗標欄位(對應 XSD 的 unsignedByte)，避免錯位資料在伺服器端反序列化時才以難以辨識的訊息失敗。
+        /// </summary>
+        private static String? checkMarkValue(String? value, String fieldName, int lineNo)
+        {
+            if (value != null && !Byte.TryParse(value, out _))
+            {
+                throw new InvalidDataException($"第 {lineNo} 行 {fieldName} 值不正確:[{value}]，應為 0~255 之整數，資料可能已錯位。");
+            }
+            return value;
+        }
+
+        private void buildInvoice(string[] column, int lineNo)
         {
             if (_root == null)
             {
@@ -155,8 +190,8 @@ namespace ModelCore.Helper
                     new XElement("FreeTaxSalesAmount", taxType == "3" ? column[(int)CSV_M.SalesAmount] : "0"),
                     new XElement("TaxAmount", column[(int)CSV_M.TaxAmount]),
                     new XElement("TotalAmount", column[(int)CSV_M.TotalAmount]),
-                    new XElement("CustomsClearanceMark", column[(int)CSV_M.CustomsClearanceMark].GetEfficientString()),
-                    new XElement("BondedAreaConfirm", column[(int)CSV_M.BondedAreaConfirm].GetEfficientString()),
+                    new XElement("CustomsClearanceMark", checkMarkValue(column[(int)CSV_M.CustomsClearanceMark].GetEfficientString(), "CustomsClearanceMark(通關方式)", lineNo)),
+                    new XElement("BondedAreaConfirm", checkMarkValue(column[(int)CSV_M.BondedAreaConfirm].GetEfficientString(), "BondedAreaConfirm(保稅區註記)", lineNo)),
                     new XElement("BuyerMark", column[(int)CSV_M.BuyerRemark].GetEfficientString()),
                     new XElement("ZeroTaxRateReason", column[(int)CSV_M.ZeroTaxRateReason].GetEfficientString()),
                     new XElement("MainRemark", column[(int)CSV_M.MainRemark]));

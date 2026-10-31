@@ -29,7 +29,9 @@ namespace ModelCore.TurnkeyModel
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
             optionsBuilder.UseSqlServer(AppSettings.Default.EINVTurnkey2ConnectionString,
-                        sqlOptions => sqlOptions.CommandTimeout((int)TimeSpan.FromMinutes(30).TotalSeconds))
+                        sqlOptions => sqlOptions.CommandTimeout((int)TimeSpan.FromMinutes(30).TotalSeconds)
+                            // 資料庫相容性層級 < 130 不支援 OPENJSON；避免 List.Contains() 被轉譯成 OPENJSON 而語法錯誤
+                            .UseCompatibilityLevel(110))
                     .LogTo((sql) =>
                     {
                         _logWriter?.WriteLine(sql);

@@ -28,10 +28,10 @@
 
 <div class="container" style="background:white;">
     <div class="row">
-        <img class="mx-auto d-block logosize" src="~/images/index_bg.jpg" alt="" />
+        <img class="mx-auto d-block logosize" src="~/images/index_bg.jpg" style="object-fit:contain;" alt="" />
     </div>
     <div class="row">
-        <div class="col-md-8 col-md-offset-4">
+        <div class="col-md-8 mx-auto">
             <div class="card">
                 <div class="card-body">
                     <form id="loginForm" method="post">
@@ -68,12 +68,12 @@
                                     <a href="@(Url.Action("Index","IndividualProcess"))">發票查詢</a>
                                 </td>
                             </tr>
-                            <tr>
+                            @* <tr>
                                 <td>
                                     <a href="../Published/InvoiceClient.zip">電子發票傳輸用戶端下載</a><br />
                                     <a href="../Published/InvoiceClient(XP-Win2003).zip">電子發票傳輸用戶端下載(Windows XP、Windows 2003)</a>
                                 </td>
-                            </tr>
+                            </tr> *@
                         </table>
                         <table border="0" cellspacing="0" cellpadding="0" class="err01">
                             <tr>
