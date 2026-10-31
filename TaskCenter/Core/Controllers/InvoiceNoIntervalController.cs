@@ -409,6 +409,58 @@ namespace TaskCenter.Core.Controllers
         }
 
         /// <summary>
+        /// 本組數分割（對應 InvoiceNoController.CommitSplitBooklets）。
+        /// 自尚未使用之區間切出另一新區間：保留本數 = 原區間保留 Parts 本、其餘分出；分割本數 = 分出 Parts 本。
+        /// 新區間一律接在原區間之後。
+        /// </summary>
+        [HttpPost("SplitBooklets")]
+        [ProducesResponseType(typeof(BaseResponseDto), 200)]
+        [ProducesResponseType(typeof(BaseResponseDto), 400)]
+        public IActionResult SplitBooklets([FromBody] InvoiceNoIntervalSplitBookletsDto dto)
+        {
+            if (dto == null || (dto.SplitMode != 0 && dto.SplitMode != 1))
+            {
+                return CreateBadRequestResponse("請選擇保留本數或分割本數!!");
+            }
+
+            var item = models!.GetTable<InvoiceNoInterval>().FirstOrDefault(i => i.IntervalID == dto.IntervalId);
+            if (item == null)
+            {
+                return CreateBadRequestResponse("配號區間資料錯誤!!");
+            }
+
+            if (!CanAccessSeller(item.SellerID)) return CreateErrorResponse(403, "無權存取此開立人資料!!");
+
+            var used = models!.GetTable<InvoiceNoAssignment>().Any(a => a.IntervalID == item.IntervalID)
+                || models!.GetTable<InvoiceNoAllocation>().Any(a => a.IntervalID == item.IntervalID);
+            if (used)
+            {
+                return CreateBadRequestResponse("該區間之號碼已經被使用,不可分割本組數!!");
+            }
+
+            var booklets = (item.EndNo - item.StartNo + 1) / 50;
+            if (dto.Parts <= 0 || dto.Parts >= booklets)
+            {
+                return CreateBadRequestResponse($"本數必須大於0且小於本組數({booklets})!!");
+            }
+
+            var keepBooklets = dto.SplitMode == 0 ? dto.Parts : booklets - dto.Parts;
+            var cutpoint = item.StartNo + keepBooklets * 50 - 1;
+
+            models!.GetTable<InvoiceNoInterval>().Add(new InvoiceNoInterval
+            {
+                TrackID = item.TrackID,
+                SellerID = item.SellerID,
+                StartNo = cutpoint + 1,
+                EndNo = item.EndNo,
+            });
+            item.EndNo = cutpoint;
+            models!.SubmitChanges();
+
+            return CreateSuccessResponse("Common.Saved");
+        }
+
+        /// <summary>
         /// 主機構配號（遷移自 InvoiceNoController.ApplyHeadquarter）。
         /// 若尚無涵蓋本區間之主機構配號，則以本區間之開立人為主機構、登錄一筆 InvoiceNoMainAssignment。
         /// </summary>

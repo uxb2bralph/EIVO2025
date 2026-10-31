@@ -1,0 +1,147 @@
+
+
+@using System.IO
+@using System.Linq.Expressions
+
+
+@using WebHome.Helper
+@using WebHome.Models
+@using WebHome.Models.ViewModel
+@using ModelCore.Models.ViewModel
+@using WebHome.Controllers
+@using ModelCore.DataEntity
+@using ModelCore.Helper
+@using ModelCore.Locale
+@using CommonLib.Core.Utility
+@using CommonLib.Utility
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@using Microsoft.AspNetCore.Mvc.Razor
+
+
+@using ModelCore.Helper
+@{
+
+    InvoiceNoInterval _model;
+    InvoiceNoIntervalViewModel _viewModel;
+    String _dialogID = "splitBooklets" + DateTime.Now.Ticks;
+
+
+    _model = this.Model as InvoiceNoInterval;
+    _viewModel = (InvoiceNoIntervalViewModel)ViewBag.ViewModel;
+
+    int booklets = (_model.EndNo - _model.StartNo + 1) / 50;
+    int splitMode = _viewModel.SplitMode ?? 0;
+}
+<div id="@(_dialogID)">
+
+    <div class="border_gray">
+        <table class="table table-striped itemList" cellspacing="0" cellpadding="0" style="width: 100%;">
+            <thead>
+                <tr>
+                    <th>@(_model.InvoiceTrackCodeAssignment.Track.Year)/@(_model.InvoiceTrackCodeAssignment.Track.PeriodNo * 2 - 1)~@(_model.InvoiceTrackCodeAssignment.Track.PeriodNo * 2)</th>
+                    <th>@(_model.InvoiceTrackCodeAssignment.Track.TrackCode)@(String.Format("{0:00000000}", _model.StartNo))~@(String.Format("{0:00000000}", _model.EndNo))（共 @(booklets) 本）</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <th>分割方式</th>
+                    <td>
+                        <label><input type="radio" name="SplitMode" value="0" @(splitMode == 0 ? "checked" : null) /> 保留本數</label>
+                        &nbsp;&nbsp;
+                        <label><input type="radio" name="SplitMode" value="1" @(splitMode == 1 ? "checked" : null) /> 分割本數</label>
+                    </td>
+                </tr>
+                <tr>
+                    <th>本數</th>
+                    <td>
+                        <input type="number" name="Parts" min="1" max="@(booklets - 1)" value="@(_viewModel.Parts)" />
+                        <div class="splitHint" style="margin-top:4px;"></div>
+                    </td>
+                </tr>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="2" style="text-align:center;">
+                        <input type="button" value="確定" class="btn" />
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+
+    <script>
+        $('#@(_dialogID)').dialog({
+            //autoOpen: false,
+            width: 'auto',
+            resizable: true,
+            //modal: true,
+            title: "<div class='modal-title'><h4><i class='fa fa-clock-o'></i> 配號區間本組數分割</h4></div>",
+            buttons: [
+            ],
+            close: function (event, ui) {
+                $('#@(_dialogID)').remove();
+            }
+        });
+
+        $(function () {
+            var startNo = @(_model.StartNo);
+            var endNo = @(_model.EndNo);
+            var booklets = @(booklets);
+            var pad = function (n) { return ('00000000' + n).slice(-8); };
+
+            var renderHint = function () {
+                var $hint = $('#@(_dialogID) .splitHint');
+                var mode = $('#@(_dialogID) input[name="SplitMode"]:checked').val();
+                var parts = parseInt($('#@(_dialogID) input[name="Parts"]').val(), 10);
+                if (mode === undefined || isNaN(parts) || parts <= 0 || parts >= booklets) {
+                    $hint.text('本數必須大於0且小於 ' + booklets);
+                    return;
+                }
+                var keep = mode === '0' ? parts : booklets - parts;
+                var cutpoint = startNo + keep * 50 - 1;
+                $hint.text('原區段：' + pad(startNo) + '~' + pad(cutpoint) + '（' + keep + '本）；新區段：'
+                    + pad(cutpoint + 1) + '~' + pad(endNo) + '（' + Math.floor((endNo - cutpoint) / 50) + '本）');
+            };
+
+            $('#@(_dialogID)').find('input[name="SplitMode"],input[name="Parts"]').on('change keyup', renderHint);
+            renderHint();
+
+            $('#@(_dialogID) input:button[value="確定"]').on('click', function () {
+
+                var event = event || window.event;
+                var $formData = $('#@(_dialogID)').find('input,select,textarea').serializeObject();
+                var parts = parseInt($formData.Parts, 10);
+                if ($formData.SplitMode === undefined) {
+                    alert('請選擇保留本數或分割本數!!');
+                    return;
+                }
+                if (isNaN(parts) || parts <= 0 || parts >= booklets) {
+                    alert('本數必須大於0且小於本組數(' + booklets + ')!!');
+                    return;
+                }
+                clearErrors();
+
+                showLoading();
+                $.postJSON('@(Url.Action("CommitSplitBooklets", "InvoiceNo", new { keyID = _model.IntervalID.EncryptKey() }))', $formData, function (data) {
+                    hideLoading();
+                    if ($.isPlainObject(data)) {
+                        if (data.result) {
+                            alert('作業完成!!');
+                            $('#@(_dialogID)').dialog("close");
+                            if (uiTrackCodeNo.inquire) {
+                                uiTrackCodeNo.inquire();
+                            }
+                        } else {
+                            alert(data.message);
+                        }
+                    } else {
+                        $(data).appendTo($('body'));
+                    }
+                });
+            });
+
+            $('#@(_dialogID)').find('input,select,textarea').attr('data-role', '@(_dialogID)');
+        });
+    </script>
+
+</div>

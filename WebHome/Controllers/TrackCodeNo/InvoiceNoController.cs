@@ -660,6 +660,70 @@ namespace WebHome.Controllers.TrackCodeNo
             return result;
         }
 
+        public ActionResult SplitBooklets([FromJsonOrForm] InvoiceNoIntervalViewModel viewModel)
+        {
+            ViewResult result = (ViewResult)EditNoInterval(viewModel);
+            InvoiceNoInterval item = result.Model as InvoiceNoInterval;
+
+            if (item != null)
+            {
+                result.ViewName = "~/Views/InvoiceNo/Module/SplitBooklets.cshtml";
+            }
+            return result;
+        }
+
+        public ActionResult CommitSplitBooklets([FromJsonOrForm] InvoiceNoIntervalViewModel viewModel)
+        {
+            ViewResult result = (ViewResult)EditNoInterval(viewModel);
+            InvoiceNoInterval item = result.Model as InvoiceNoInterval;
+
+            if (item == null)
+                return result;
+
+            if (item.InvoiceNoAssignment.Any() || item.InvoiceNoAllocation.Any())
+            {
+                return Json(new { result = false, message = "配號區間已開始使用，無法分割本組數！" });
+            }
+
+            int booklets = (item.EndNo - item.StartNo + 1) / 50;
+
+            if (viewModel.SplitMode != 0 && viewModel.SplitMode != 1)
+            {
+                ModelState.AddModelError("SplitMode", "請選擇保留本數或分割本數!!");
+            }
+
+            if (!viewModel.Parts.HasValue)
+            {
+                ModelState.AddModelError("Parts", "請輸入本數!!");
+            }
+            else if (viewModel.Parts <= 0 || viewModel.Parts >= booklets)
+            {
+                ModelState.AddModelError("Parts", $"本數必須大於0且小於本組數({booklets})!!");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                ViewBag.ModelState = ModelState;
+                return View("~/Views/Shared/ReportInputError.cshtml");
+            }
+
+            // 保留本數：原區段保留輸入本數；分割本數：原區段保留其餘本數。新區段一律接在原區段之後。
+            int keepBooklets = viewModel.SplitMode == 0 ? viewModel.Parts!.Value : booklets - viewModel.Parts!.Value;
+            int cutpoint = item.StartNo + keepBooklets * 50 - 1;
+
+            models.GetTable<InvoiceNoInterval>().Add(new InvoiceNoInterval
+            {
+                TrackID = item.TrackID,
+                SellerID = item.SellerID,
+                StartNo = cutpoint + 1,
+                EndNo = item.EndNo,
+            });
+            item.EndNo = cutpoint;
+
+            models.SubmitChanges();
+            return Json(new { result = true });
+        }
+
 
         public ActionResult IntervalItem([FromJsonOrForm] InvoiceNoIntervalViewModel viewModel)
         {

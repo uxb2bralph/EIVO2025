@@ -283,6 +283,17 @@
                     }
                 });
             },
+            splitBooklets: function (keyID) {
+                showLoading();
+                $.postJSON('@(Url.Action("SplitBooklets","InvoiceNo"))', { 'keyID': keyID }, function (data) {
+                    hideLoading();
+                    if ($.isPlainObject(data)) {
+                        alert(data.message);
+                    } else {
+                        $(data).appendTo($('body'));
+                    }
+                });
+            },
             applyHead: function (keyID) {
                 if (confirm('確定指定此筆資料為主機構配號?')) {
                     var event = event || window.event;

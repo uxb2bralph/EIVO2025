@@ -180,6 +180,10 @@ namespace ModelCore.Models.ViewModel
         public int? StartNo { get; set; }
         public int? EndNo { get; set; }
         public int? Parts { get; set; }
+        /// <summary>
+        /// 本組數分割方式：0 = 保留本數（原區段保留 Parts 本，其餘分出新段）；1 = 分割本數（分出 Parts 本為新段）
+        /// </summary>
+        public int? SplitMode { get; set; }
         public int? LockID { get; set; }
         public String? DeviceName { get; set; }
     }

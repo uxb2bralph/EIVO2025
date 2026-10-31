@@ -151,6 +151,21 @@ namespace TaskCenter.Core.DTOs
         public int Parts { get; set; }
     }
 
+    /// <summary>
+    /// 本組數分割（對應舊版 InvoiceNoController.CommitSplitBooklets）。自尚未使用之區間切出另一新區間（接在原區間之後）。
+    /// </summary>
+    public class InvoiceNoIntervalSplitBookletsDto
+    {
+        /// <summary>配號區間識別碼。</summary>
+        public int IntervalId { get; set; }
+
+        /// <summary>分割方式：0 = 保留本數（原區間保留 Parts 本，其餘分出）；1 = 分割本數（分出 Parts 本為新區間）。</summary>
+        public int SplitMode { get; set; }
+
+        /// <summary>本數（每本 50 個號碼；須 &gt; 0 且 &lt; 區間本組數）。</summary>
+        public int Parts { get; set; }
+    }
+
     /// <summary>指派分支機構（遷移自舊版 InvoiceNoController.CommitBranch）。將區間改配給指定分支機構開立人。</summary>
     public class InvoiceNoIntervalBranchDto
     {
