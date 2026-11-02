@@ -151,7 +151,7 @@ namespace WebHome.Controllers
             return View("~/Views/InvoiceQuery/InvoiceMediaReport.cshtml");
         }
 
-        public ActionResult InquireInvoiceMedia(TaxMediaQueryViewModel viewModel)
+        public ActionResult InquireInvoiceMedia([FromJsonOrForm] TaxMediaQueryViewModel viewModel)
         {
             ViewBag.ViewModel = viewModel;
 
