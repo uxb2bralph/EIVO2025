@@ -318,7 +318,8 @@ namespace ModelCore.Models.ViewModel
                     return null;
                 }
             }
-            else if (_invItem.CarrierType == InvoiceRootInvoiceValidator.__CROSS_BORDER_MURCHANT)
+            else if (_invItem.CarrierType == InvoiceRootInvoiceValidator.__CROSS_BORDER_MURCHANT
+                || _invItem.CarrierType == ModelExtension.Properties.AppSettings.Default.DefaultUserCarrierType)
             {
                 if (_invItem.CarrierId1 != null)
                 {

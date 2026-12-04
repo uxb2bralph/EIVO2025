@@ -1,4 +1,5 @@
 ﻿using System;
+using WebHome.Infrastructure.Auditing;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Linq;
@@ -38,6 +39,8 @@ using System.Threading.Tasks;
 
 namespace WebHome.Controllers
 {
+    // 系統對系統的 XML 介接，非 Web UI 操作
+    [NoAudit]
     public class InvoiceXmlServiceController : SampleController<InvoiceItem>
     {
         private readonly IHttpContextAccessor? _httpContextAccessor;

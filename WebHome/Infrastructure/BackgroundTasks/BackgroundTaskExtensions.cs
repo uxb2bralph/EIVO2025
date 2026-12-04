@@ -38,7 +38,20 @@ namespace WebHome.Infrastructure.BackgroundTasks
                     $"{nameof(IBackgroundTaskQueue)} 尚未註冊，請在 Startup.ConfigureServices 呼叫 AddBackgroundTaskQueue()。");
             }
 
-            return queue.TryEnqueue(name, workItem);
+            // 背景工作沒有 HttpContext：帶入排入當下的使用者，資料異動稽核才能歸屬到操作者
+            var auditScope = Auditing.AuditScope.Capture(context);
+            if (auditScope == null)
+            {
+                return queue.TryEnqueue(name, workItem);
+            }
+
+            return queue.TryEnqueue(name, async token =>
+            {
+                using (Auditing.AuditScope.Begin(auditScope))
+                {
+                    await workItem(token);
+                }
+            });
         }
 
         /// <summary>

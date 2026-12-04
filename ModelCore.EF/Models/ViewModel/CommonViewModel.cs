@@ -89,6 +89,13 @@ namespace ModelCore.Models.ViewModel
         public string? Donation { get; set; }
         public Naming.InvoiceCenterBusinessType? BusinessType { get; set; }
         public bool? Allow { get; set; }
+
+        /// <summary>
+        /// 是否納入「註銷重開」後被取代的原發票（InvoiceItem.Revoked = true，號碼結尾帶 '*'；有效發票為 null）。
+        /// 預設 false，查詢與報表一律排除；僅稽核、補印原號、作廢查詢等場景才需設為 true。
+        /// </summary>
+        [JsonIgnore]
+        public bool? IncludeRevoked { get; set; }
     }
 
     public enum DataQueryType
@@ -203,7 +210,7 @@ namespace ModelCore.Models.ViewModel
         public String? EncSellerID
         {
             get => SellerID.HasValue ? SellerID.Value.EncryptKey() : null;
-            set => SellerID = (value != null ? value.DecryptKeyValue() : (int?)null);
+            set => SellerID = (value?.Length > 0 ? value.DecryptKeyValue() : (int?)null);
         }
 
         [JsonIgnore]
@@ -211,7 +218,7 @@ namespace ModelCore.Models.ViewModel
         public String? EncBuyerID
         {
             get => BuyerID.HasValue ? BuyerID.Value.EncryptKey() : null;
-            set => BuyerID = (value != null ? value.DecryptKeyValue() : (int?)null);
+            set => BuyerID = (value?.Length > 0 ? value.DecryptKeyValue() : (int?)null);
         }
 
 

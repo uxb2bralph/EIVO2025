@@ -23,8 +23,11 @@ namespace TaskCenter.Core.Interfaces
         /// <summary>取得單張發票明細（先確認在登入者可視範圍內，否則回 null）。</summary>
         Task<InvoiceDetailDto?> GetDetailAsync(int invoiceId, int uid);
 
-        /// <summary>組裝發票資料明細 Excel 內容（admin 25 欄 / 非 admin 去除連絡人 3 欄）。</summary>
-        Task<DataTable> BuildXlsxTableAsync(InvoiceProcessQueryDto dto, int uid, bool isAdmin);
+        /// <summary>
+        /// 組裝發票資料明細 Excel 內容（admin 25 欄 / 非 admin 去除連絡人 3 欄），
+        /// 另含第二張工作表「發票品項明細」存放同一份查詢結果的所有品項列。
+        /// </summary>
+        Task<DataSet> BuildXlsxDataSetAsync(InvoiceProcessQueryDto dto, int uid, bool isAdmin);
 
         /// <summary>組裝發票買受人資料 Excel 內容（6 欄）。</summary>
         Task<DataTable> BuildBuyerTableAsync(InvoiceProcessQueryDto dto, int uid);

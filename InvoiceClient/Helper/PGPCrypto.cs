@@ -91,7 +91,7 @@ namespace InvoiceClient.Helper
             if (contentFile == null)
                 contentFile = gpgFile.Substring(0, gpgFile.Length - 4);
 
-            String args = $"{gpgFile} {contentFile} {Logger.LogDailyPath}";
+            String args = $"\"{gpgFile}\" \"{contentFile}\" \"{Logger.LogDailyPath}\"";
             Process proc = "pgp_decrypt.bat".RunBatch(args);
             proc.WaitForExit();
             return contentFile;

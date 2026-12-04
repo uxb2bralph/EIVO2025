@@ -477,6 +477,7 @@ namespace WebHome.Controllers
                     //        return PhysicalFile(outputFile, "application/pdf", $"{DateTime.Today:yyyy-MM-dd}.pdf");
                     //    }
                     //}
+                    this.TempData["viewModel"] = viewModel.JsonStringify();
                     String[] useThermalPOSArgs;
                     String? pdfFile = await this.CreateContentAsPDFAsync(getAllowanceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
                     if (pdfFile != null)
@@ -752,7 +753,7 @@ namespace WebHome.Controllers
         }
 
         [Authorize]
-        public ActionResult PrintB0401()
+        public ActionResult PrintB0401([FromJsonOrForm] RenderStyleViewModel viewModel)
         {
             var profile = HttpContext.GetUser();
 
@@ -774,6 +775,7 @@ namespace WebHome.Controllers
 
             ViewResult result = (ViewResult)PrintA0401(viewModel);
             IQueryable<DocumentPrintQueue> items = result.Model as IQueryable<DocumentPrintQueue>;
+            this.TempData["viewModel"] = viewModel.JsonStringify();
             String pdfFile = await this.CreateContentAsPDFAsync("~/Views/DataView/PrintA0401.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes);
 
             if (pdfFile != null)
@@ -787,11 +789,12 @@ namespace WebHome.Controllers
             }
         }
 
-        public async Task<ActionResult> PrintB0401AsPDFAsync()
+        public async Task<ActionResult> PrintB0401AsPDFAsync([FromJsonOrForm] RenderStyleViewModel viewModel)
         {
-            ViewResult result = (ViewResult)PrintB0401();
+            ViewResult result = (ViewResult)PrintB0401(viewModel);
             IQueryable<DocumentPrintQueue> items = result.Model as IQueryable<DocumentPrintQueue>;
-            String pdfFile = await this.CreateContentAsPDFAsync("~/Views/DataView/PrintB0401.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes);
+            this.TempData["viewModel"] = viewModel.JsonStringify();
+            String? pdfFile = await this.CreateContentAsPDFAsync("~/Views/DataView/PrintB0401.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes);
 
             if (pdfFile != null)
             {
@@ -841,7 +844,7 @@ namespace WebHome.Controllers
         }
 
         [Authorize]
-        public ActionResult PrintD0401()
+        public ActionResult PrintD0401([FromJsonOrForm] RenderStyleViewModel viewModel)
         {
             var profile = HttpContext.GetUser();
 
@@ -867,7 +870,7 @@ namespace WebHome.Controllers
             this.TempData["viewModel"] = viewModel.JsonStringify();
             ViewResult result = (ViewResult)PrintC0401(viewModel);
             IQueryable<DocumentPrintQueue> items = result.Model as IQueryable<DocumentPrintQueue>;
-            String pdfFile = viewModel.PaperStyle == "A4"
+            String? pdfFile = viewModel.PaperStyle == "A4"
                     ? await this.CreateContentAsPDFAsync("~/Views/DataView/PrintC0401A4.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes)
                     : await this.CreateContentAsPDFAsync("~/Views/DataView/PrintC0401POS.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes, ThermalPOSPaper);
 
@@ -882,11 +885,12 @@ namespace WebHome.Controllers
             }
         }
 
-        public async Task<ActionResult> PrintD0401AsPDFAsync()
+        public async Task<ActionResult> PrintD0401AsPDFAsync([FromJsonOrForm] RenderStyleViewModel viewModel)
         {
-            ViewResult result = (ViewResult)PrintD0401();
-            IQueryable<DocumentPrintQueue> items = result.Model as IQueryable<DocumentPrintQueue>;
-            String pdfFile = await this.CreateContentAsPDFAsync("~/Views/DataView/PrintD0401.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes, ThermalPOSPaper);
+            ViewResult result = (ViewResult)PrintD0401(viewModel);
+            IQueryable<DocumentPrintQueue>? items = result.Model as IQueryable<DocumentPrintQueue>;
+            this.TempData["viewModel"] = viewModel.JsonStringify();
+            String? pdfFile = await this.CreateContentAsPDFAsync("~/Views/DataView/PrintD0401.cshtml", items, Properties.Settings.Default.SessionTimeoutInMinutes, ThermalPOSPaper);
 
             if (pdfFile != null)
             {
@@ -1001,8 +1005,9 @@ namespace WebHome.Controllers
                 return new EmptyResult { };
             }
 
+            this.TempData["viewModel"] = viewModel.JsonStringify();
             String[] useThermalPOSArgs;
-            String pdfFile = await this.CreateContentAsPDFAsync(getAllowanceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
+            String? pdfFile = await this.CreateContentAsPDFAsync(getAllowanceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
 
             if (pdfFile != null)
             {

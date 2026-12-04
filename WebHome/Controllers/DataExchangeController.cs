@@ -24,6 +24,8 @@ using System.Linq.Dynamic.Core;
 using System.Reflection;
 using System.Data.Linq;
 using ModelCore.InvoiceManagement;
+using Microsoft.Extensions.DependencyInjection;
+using WebHome.Infrastructure.BackgroundTasks;
 
 namespace WebHome.Controllers
 {
@@ -231,6 +233,72 @@ namespace WebHome.Controllers
 
         }
 
+
+        /// <summary>
+        /// 匯入可攜式發票資料檔（由「匯出發票資料」產生）：接受 .gz / .gzip / .ndjson。
+        /// 上傳檔存檔後排入背景作業執行 <see cref="ModelCore.Portable.IPortableDataService.ImportInvoicesAsync(Stream, ModelCore.Portable.PortableImportOptions?, System.Threading.CancellationToken)"/>，
+        /// 回傳下載提示，完成後可下載匯入結果（CSV）。
+        /// </summary>
+        [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS })]
+        public Task<ActionResult> ImportPortableInvoice()
+            => EnqueuePortableImportAsync(ModelCore.DTOs.Portable.PortableKind.Invoice, "發票");
+
+        /// <summary>
+        /// 匯入可攜式折讓資料檔：接受 .gz / .gzip / .ndjson，流程同 <see cref="ImportPortableInvoice"/>。
+        /// 折讓的原發票以號碼比對目的端既有發票，請先匯入發票再匯入折讓。
+        /// </summary>
+        [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS })]
+        public Task<ActionResult> ImportPortableAllowance()
+            => EnqueuePortableImportAsync(ModelCore.DTOs.Portable.PortableKind.Allowance, "折讓");
+
+        private async Task<ActionResult> EnqueuePortableImportAsync(string kind, string kindName)
+        {
+            if (Request.Form.Files.Count <= 0)
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "請選擇匯入檔!!");
+            }
+
+            var file = Request.Form.Files[0];
+            if (!ModelCore.Portable.PortableFile.IsAcceptedFileName(file.FileName))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml",
+                    model: $"匯入檔格式須為 {string.Join(" / ", ModelCore.Portable.PortableFile.AcceptedExtensions)}!!");
+            }
+
+            String uploadedFile = Path.Combine(CommonLib.Core.Utility.FileLogger.Logger.LogDailyPath,
+                $"{DateTime.Now.Ticks}_{Path.GetFileName(file.FileName)}");
+            await using (var output = System.IO.File.Create(uploadedFile))
+            {
+                await file.CopyToAsync(output);
+            }
+
+            var profile = HttpContext.GetUser();
+            ProcessRequest processItem = new ProcessRequest
+            {
+                Sender = profile?.Entity.UID,
+                SubmitDate = DateTime.Now,
+                ProcessStart = DateTime.Now,
+                ResponsePath = Path.Combine(CommonLib.Core.Utility.FileLogger.Logger.LogDailyPath, $"{Guid.NewGuid()}.csv"),
+            };
+            models!.GetTable<ProcessRequest>().Add(processItem);
+            models.SubmitChanges();
+
+            int taskID = processItem.TaskID;
+            String resultFile = processItem.ResponsePath;
+            var factory = HttpContext.RequestServices.GetRequiredService<ModelCore.Portable.IPortableDataServiceFactory>();
+            HttpContext.EnqueueBackgroundWork($"DataExchange/ImportPortable{kind}",
+                token => new ValueTask(WebHome.Infrastructure.BackgroundTasks.PortableImportJob.RunAsync(
+                    factory, kind, taskID, uploadedFile, resultFile, token)));
+
+            return View("~/Views/Shared/Module/PromptCheckDownload.cshtml",
+                    new AttachmentViewModel
+                    {
+                        TaskID = taskID,
+                        FileName = resultFile,
+                        FileDownloadName = $"{kindName}匯入結果_{DateTime.Now:yyyyMMddHHmmss}.csv",
+                        ContentType = "text/csv",
+                    });
+        }
 
         public async Task<ActionResult> ImportInvoice()
         {

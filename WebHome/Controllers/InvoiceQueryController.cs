@@ -179,10 +179,10 @@ namespace WebHome.Controllers
                 ModelState.AddModelError("SellerID", "請選擇發票開立人!!");
             }
 
+            //改為背景作業產檔（AJAX 呼叫）：驗證失敗回傳 JSON 訊息，成功則回傳 PromptCheckDownload。
             if (!ModelState.IsValid)
             {
-                ViewBag.ModelState = ModelState;
-                return View("~/Views/InvoiceQuery/InvoiceMediaReport.cshtml");
+                return Json(new { result = false, message = ModelState.ErrorMessage() });
             }
 
             if (viewModel.BusinessBorder == CategoryDefinition.CategoryEnum.境外電商)
@@ -197,9 +197,12 @@ namespace WebHome.Controllers
                 models.GetTable<ProcessRequest>().Add(processItem);
                 models.SubmitChanges();
 
-                saveAsCsv(processItem.TaskID, processItem.ResponsePath, viewModel);
+                int csvTaskID = processItem.TaskID;
+                String csvResultFile = processItem.ResponsePath;
+                HttpContext.EnqueueBackgroundWork("InvoiceQuery/InquireInvoiceMedia(CBM)",
+                    _ => saveAsCsv(csvTaskID, csvResultFile, viewModel));
 
-                return View("~/Views/InvoiceQuery/InvoiceMediaReport.cshtml",
+                return View("~/Views/Shared/Module/PromptCheckDownload.cshtml",
                         new AttachmentViewModel
                         {
                             TaskID = processItem.TaskID,
@@ -218,43 +221,137 @@ namespace WebHome.Controllers
             //ops.LoadWith<InvoiceItem>(i => i.InvoiceSeller);
             //models.DataContext.LoadOptions = ops;
 
-            var items = models.GetTable<InvoiceItem>().Where(i => i.SellerID == viewModel.SellerID
-                    && i.InvoiceDate >= startDate
-                    && i.InvoiceDate < startDate.AddMonths(2))
-                .OrderBy(i => i.InvoiceID);
+            var items = BuildTaxMediaInvoiceQuery(models, viewModel.SellerID, startDate);
+            var allowance = BuildTaxMediaAllowanceQuery(models, viewModel.SellerID, startDate);
 
-            var allowance = models.GetTable<InvoiceAllowance>()
-                    .Where(a => a.InvoiceAllowanceCancellation == null)
-                    .Where(a => a.InvoiceAllowanceSeller.SellerID == viewModel.SellerID)
-                    .Where(a => a.AllowanceDate >= startDate && a.AllowanceDate < startDate.AddMonths(2));
-            ViewBag.AllowanceItems = allowance;
-
-
-            if (items.Count() > 0 || allowance.Count() > 0)
+            if (!items.Any() && !allowance.Any())
             {
-                ViewBag.FileName = String.Format("{0:d4}{1:d2}({2}).txt", viewModel.Year, viewModel.PeriodNo, items.First().Seller.ReceiptNo);
-                var orgItem = models.GetTable<Organization>().Where(o => o.CompanyID == viewModel.SellerID).First();
-                if (orgItem.OrganizationExtension == null)
-                    orgItem.OrganizationExtension = new OrganizationExtension { };
-                if (orgItem.OrganizationExtension.TaxNo != viewModel.TaxNo)
-                {
-                    orgItem.OrganizationExtension.TaxNo = viewModel.TaxNo;
-                    models.SubmitChanges();
-                }
-            }
-            else
-            {
-                ViewBag.Message = "資料不存在!!";
-                return View("InvoiceMediaReport");
+                return Json(new { result = false, message = "資料不存在!!" });
             }
 
-            return View("~/Views/InvoiceQuery/InquireInvoiceMedia.cshtml", items);
+            var orgItem = models.GetTable<Organization>().Where(o => o.CompanyID == viewModel.SellerID).First();
+            if (orgItem.OrganizationExtension == null)
+                orgItem.OrganizationExtension = new OrganizationExtension { };
+            if (orgItem.OrganizationExtension.TaxNo != viewModel.TaxNo)
+            {
+                orgItem.OrganizationExtension.TaxNo = viewModel.TaxNo;
+                models.SubmitChanges();
+            }
+
+            ProcessRequest mediaItem = new ProcessRequest
+            {
+                Sender = HttpContext.GetUser()?.Entity.UID,
+                SubmitDate = DateTime.Now,
+                ProcessStart = DateTime.Now,
+                ResponsePath = System.IO.Path.Combine(Logger.LogDailyPath, Guid.NewGuid().ToString() + ".txt"),
+            };
+            models.GetTable<ProcessRequest>().Add(mediaItem);
+            models.SubmitChanges();
+
+            int taskID = mediaItem.TaskID;
+            String resultFile = mediaItem.ResponsePath;
+            HttpContext.EnqueueBackgroundWork("InvoiceQuery/InquireInvoiceMedia",
+                _ => saveAsTaxMedia(taskID, resultFile, viewModel));
+
+            return View("~/Views/Shared/Module/PromptCheckDownload.cshtml",
+                    new AttachmentViewModel
+                    {
+                        TaskID = mediaItem.TaskID,
+                        FileName = mediaItem.ResponsePath,
+                        FileDownloadName = String.Format("{0:d4}{1:d2}({2}).txt", viewModel.Year, viewModel.PeriodNo, orgItem.ReceiptNo),
+                    });
         }
 
+        /// <summary>
+        /// 媒體申報檔的發票查詢；請求端只用來判斷有無資料，背景作業再以相同條件重建查詢。
+        /// </summary>
+        static IQueryable<InvoiceItem> BuildTaxMediaInvoiceQuery(CommonLib.Core.DataWork.GenericDbContext<ApplicationDbContext> models, int? sellerID, DateTime startDate)
+        {
+            return models.GetTable<InvoiceItem>()
+                .Where(i => i.SellerID == sellerID
+                    && i.InvoiceDate >= startDate
+                    && i.InvoiceDate < startDate.AddMonths(2));
+        }
+
+        static IQueryable<InvoiceAllowance> BuildTaxMediaAllowanceQuery(CommonLib.Core.DataWork.GenericDbContext<ApplicationDbContext> models, int? sellerID, DateTime startDate)
+        {
+            return models.GetTable<InvoiceAllowance>()
+                    .Where(a => a.InvoiceAllowanceCancellation == null)
+                    .Where(a => a.InvoiceAllowanceSeller.SellerID == sellerID)
+                    .Where(a => a.AllowanceDate >= startDate && a.AllowanceDate < startDate.AddMonths(2));
+        }
+
+        //背景作業：不可沿用請求的 models，改以 viewModel 自建 DbContext 重建查詢。
+        static void saveAsTaxMedia(int taskID, String resultFile, TaxMediaQueryViewModel viewModel)
+        {
+            try
+            {
+                String tmp = $"{resultFile}.tmp";
+                Exception exception = null;
+
+                using (ModelSource<InvoiceItem> db = new ModelSource<InvoiceItem>())
+                {
+                    using (StreamWriter writer = new StreamWriter(tmp, false, new UTF8Encoding(false)))
+                    {
+                        try
+                        {
+                            DateTime startDate = new DateTime(viewModel.Year.Value, viewModel.PeriodNo.Value * 2 - 1, 1);
+
+                            //逐筆輸出會用到的導覽屬性一次載入，避免 lazy loading 造成 N+1。
+                            var items = BuildTaxMediaInvoiceQuery(db, viewModel.SellerID, startDate)
+                                .Include(i => i.InvoiceCancellation)
+                                .Include(i => i.InvoiceAmountType)
+                                .Include(i => i.InvoiceBuyer)
+                                .Include(i => i.InvoiceSeller)
+                                .OrderBy(i => i.InvoiceID);
+
+                            var allowance = BuildTaxMediaAllowanceQuery(db, viewModel.SellerID, startDate)
+                                .Include(a => a.InvoiceAllowanceBuyer)
+                                .Include(a => a.InvoiceAllowanceSeller)
+                                .Include(a => a.InvoiceAllowanceDetails)
+                                .AsSplitQuery();
+
+                            new TaxMediaReportWriter(writer, viewModel)
+                                .Write(items.AsNoTracking().ToList(), allowance.AsNoTracking().ToList());
+                        }
+                        catch (Exception ex)
+                        {
+                            Logger.Error(ex);
+                            exception = ex;
+                        }
+                    }
+
+                    ProcessRequest taskItem = db.GetTable<ProcessRequest>()
+                                    .Where(t => t.TaskID == taskID).FirstOrDefault();
+
+                    if (taskItem != null)
+                    {
+                        if (exception != null)
+                        {
+                            taskItem.ExceptionLog = new ExceptionLog
+                            {
+                                DataContent = exception.Message
+                            };
+                        }
+                        taskItem.ProcessComplete = DateTime.Now;
+                        db.SubmitChanges();
+                    }
+                }
+
+                if (exception == null)
+                {
+                    System.IO.File.Move(tmp, resultFile);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex);
+            }
+        }
+
+        //背景作業：不可沿用請求的 models，改以 viewModel 自建 DbContext 重建查詢。
         static void saveAsCsv(int taskID, String resultFile, TaxMediaQueryViewModel viewModel)
         {
-            Task.Run(() =>
-            {
                 try
                 {
                     String tmp = $"{resultFile}.tmp";
@@ -360,8 +457,6 @@ namespace WebHome.Controllers
                 {
                     CommonLib.Core.Utility.FileLogger.Logger.Error(ex);
                 }
-            });
-
         }
 
 
@@ -718,10 +813,11 @@ namespace WebHome.Controllers
 
             ViewBag.ViewModel = viewModel;
 
-            //已輸入發票號碼即可直接定位資料，日期區間改為非必填；未輸入時仍須以日期限縮查詢範圍。
+            //已輸入發票號碼即可直接定位資料，或登入者為系統管理員時，日期區間改為非必填；其餘情況仍須以日期限縮查詢範圍。
             bool hasInvoiceNo = viewModel.InvoiceNo.GetEfficientString() != null;
+            bool dateOptional = hasInvoiceNo || HttpContext.GetUser()?.IsSystemAdmin() == true;
 
-            if (!hasInvoiceNo)
+            if (!dateOptional)
             {
                 if (!viewModel.InvoiceDateFrom.HasValue)
                 {

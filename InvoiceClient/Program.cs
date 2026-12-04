@@ -28,14 +28,19 @@ namespace InvoiceClient
         /// </summary>
         [STAThread]
         static void Main(string[] args)
-        {     
-            /// SSL憑證信任設定
-            System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, certificate, chain, sslPolicyErrors) => true;
-            ServicePointManager.SecurityProtocol =
-                SecurityProtocolType.Tls13 
-                | SecurityProtocolType.Tls12
-                | SecurityProtocolType.Tls11
-                | SecurityProtocolType.Tls /*| SecurityProtocolType.Ssl3*/;
+        {
+            // .NET Core/5+ 預設不含 Big5 等 code page 編碼，需先註冊 provider，
+            // 否則 Encoding.GetEncoding("Big5") 會丟 ArgumentException。
+            System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
+            /// SSL憑證信任設定(僅影響 HttpWebRequest 等舊式連線；HttpClient 由 HttpClientHelper 處理)
+            if (Settings.Default.TrustAllServerCertificates)
+            {
+                System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, certificate, chain, sslPolicyErrors) => true;
+            }
+            // 使用系統預設協定，不可硬帶 Tls13：
+            // 在 Schannel 不支援 TLS 1.3 的系統上會導致交握失敗 SEC_E_ALGORITHM_MISMATCH (0x80090331)。
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.SystemDefault;
 
 
             if (!String.IsNullOrEmpty(Settings.Default.AppCulture))

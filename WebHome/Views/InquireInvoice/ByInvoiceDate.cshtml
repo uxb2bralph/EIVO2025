@@ -19,10 +19,16 @@
 @using Newtonsoft.Json
 @{
     InquireInvoiceViewModel _viewModel = (InquireInvoiceViewModel)ViewBag.ViewModel;
+    // 系統管理員毋須以日期區間限縮查詢範圍
+    bool _isSystemAdmin = Context.GetUser()?.IsSystemAdmin() == true;
 }
 <tr>
     <th>
-        日期區間<span style="color:red;">*</span>
+        日期區間
+        @if (!_isSystemAdmin)
+        {
+            <span style="color:red;">*</span>
+        }
     </th>
     <td class="tdleft" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
         自&nbsp;<input name="InvoiceDateFrom" id="InvoiceDateFrom" class="form_date form-control" type="text" size="10" readonly="readonly" value="@($"{_viewModel?.InvoiceDateFrom:yyyy/MM/dd}")" />
@@ -36,6 +42,9 @@
     (function () {
         // 查詢條件若已輸入發票號碼（~/Views/InquireInvoice/ByInvoiceNo.cshtml），
         // 即可直接以號碼定位資料，毋須再以日期區間限縮查詢範圍。
+        // 登入者為系統管理員時，亦毋須以日期區間限縮查詢範圍。
+        var isSystemAdmin = @(_isSystemAdmin ? "true" : "false");
+
         function hasInvoiceNo() {
             return $('input[name="InvoiceNo"]').filter(function () {
                 return $.trim(this.value || "") !== "";
@@ -48,7 +57,7 @@
             var $err = $("#invoiceDateRangeError");
             $err.text("");
 
-            var dateOptional = hasInvoiceNo();
+            var dateOptional = isSystemAdmin || hasInvoiceNo();
 
             if (!fromVal) {
                 if (dateOptional) {
@@ -95,8 +104,10 @@
         }
 
         $(function () {
-            // 查詢條件含發票號碼欄位時，提示日期區間為條件式必填
-            if ($('input[name="InvoiceNo"]').length) {
+            // 查詢條件含發票號碼欄位時，提示日期區間為條件式必填（系統管理員日期本即非必填）
+            if (isSystemAdmin) {
+                $("#invoiceDateOptionalHint").text("（系統管理員可不填日期區間）").show();
+            } else if ($('input[name="InvoiceNo"]').length) {
                 $("#invoiceDateOptionalHint").show();
             }
 

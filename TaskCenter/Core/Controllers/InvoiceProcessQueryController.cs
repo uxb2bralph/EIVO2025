@@ -154,8 +154,8 @@ namespace TaskCenter.Core.Controllers
             var uid = User.GetUserId();
             if (!uid.HasValue) return CreateUnauthorizedResponse("登入資訊無效!!");
 
-            var table = await _service.BuildXlsxTableAsync(queryDto, uid.Value, IsAdmin());
-            return ExcelFile(table, "發票資料明細.xlsx");
+            using var ds = await _service.BuildXlsxDataSetAsync(queryDto, uid.Value, IsAdmin());
+            return ExcelFile(ds, "發票資料明細.xlsx");
         }
 
         /// <summary>下載發票買受人資料 Excel（6 欄；僅系統管理）。</summary>
@@ -226,6 +226,12 @@ namespace TaskCenter.Core.Controllers
         {
             using var ds = new DataSet();
             ds.Tables.Add(table);
+            return ExcelFile(ds, fileName);
+        }
+
+        /// <summary>每個 DataTable 輸出為一張工作表。</summary>
+        private IActionResult ExcelFile(DataSet ds, string fileName)
+        {
             using var xls = ds.ConvertToExcel();
             using var ms = new MemoryStream();
             xls.SaveAs(ms);

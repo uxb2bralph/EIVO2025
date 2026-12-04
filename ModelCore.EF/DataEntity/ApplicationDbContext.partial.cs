@@ -33,7 +33,9 @@ namespace ModelCore.DataEntity
             {
                 _logWriter?.WriteLine(sql);
             })
-            .UseLazyLoadingProxies(); // << 開啟 Lazy Loading Proxy
+            .UseLazyLoadingProxies() // << 開啟 Lazy Loading Proxy
+            // 資料異動稽核；未呼叫 EntityChangeInterceptor.Enable 的應用程式為 no-op
+            .AddInterceptors(ModelCore.Auditing.EntityChangeInterceptor.Instance);
 
         public override void Dispose()
         {
@@ -41,9 +43,39 @@ namespace ModelCore.DataEntity
             _logWriter?.Dispose();
         }
 
+        public virtual DbSet<UserActivityLog> UserActivityLog { get; set; }
+
+        public virtual DbSet<EntityChangeLog> EntityChangeLog { get; set; }
+
         partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<UserActivityLog>(entity =>
+            {
+                entity.HasKey(e => e.LogID);
 
+                entity.Property(e => e.LogTime).HasPrecision(3);
+                entity.Property(e => e.PID).HasMaxLength(64);
+                entity.Property(e => e.ClientIP).HasMaxLength(45).IsUnicode(false);
+                entity.Property(e => e.UserAgent).HasMaxLength(512);
+                entity.Property(e => e.HttpMethod).HasMaxLength(10).IsUnicode(false);
+                entity.Property(e => e.Url).HasMaxLength(2048);
+                entity.Property(e => e.Controller).HasMaxLength(128);
+                entity.Property(e => e.Action).HasMaxLength(256);
+                entity.Property(e => e.FunctionName).HasMaxLength(128);
+                entity.Property(e => e.Category).HasMaxLength(32).IsUnicode(false);
+                entity.Property(e => e.ResultInfo).HasMaxLength(1024);
+                entity.Property(e => e.ErrorMessage).HasMaxLength(2048);
+            });
+
+            modelBuilder.Entity<EntityChangeLog>(entity =>
+            {
+                entity.HasKey(e => e.ChangeID);
+
+                entity.Property(e => e.LogTime).HasPrecision(3);
+                entity.Property(e => e.TableName).HasMaxLength(128);
+                entity.Property(e => e.EntityKey).HasMaxLength(256);
+                entity.Property(e => e.Operation).HasMaxLength(1).IsUnicode(false).IsFixedLength();
+            });
         }
    
     }

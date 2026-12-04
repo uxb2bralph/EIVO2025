@@ -44,6 +44,10 @@
                 else
                 {
                     <li><a class="btn" onclick="uiAccountQuery.sendConfirmation(@(_model.UID));">重送確認信</a></li>
+                    @if (WebHome.Properties.AppSettings.Default.UseGoogleAuthenticator)
+                    {
+                        <li><a class="btn" onclick="uiAccountQuery.sendTwoFactorSettings('@(_model.UID.EncryptKey())');">重送 Google 驗證設定</a></li>
+                    }
                     <li><a class="btn" onclick="uiAccountQuery.deactivate(@(_model.UID));">停用</a></li>
                     <li><a class="btn" onclick="uiAccountQuery.delete(@(_model.UID));">刪除</a></li>
                 }

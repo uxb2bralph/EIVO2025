@@ -1,13 +1,20 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <RazorCompileOnPublish>true</RazorCompileOnPublish>
+	<TargetFramework>net10.0</TargetFramework>
+	<Nullable>enable</Nullable>
+	<RazorCompileOnPublish>true</RazorCompileOnPublish>
 	<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <!-- Use the explicit npm/tsconfig build hook below instead of legacy MSBuild TypeScript compilation. -->
-    <TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+	<ImplicitUsings>enable</ImplicitUsings>
+	<!-- Use the explicit npm/tsconfig build hook below instead of legacy MSBuild TypeScript compilation. -->
+	<TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+	<!--
+	  SDK 11+ unconditionally enables the Blazor hot-reload browser tools asset for all web projects.
+	  This project is a classic MVC app (uses BrowserRefreshMiddleware instead); disabling
+	  EnableHotReloadInRuntimeConfigDevFile prevents the JS module from being generated and
+	  avoids the missing-endpoint build error in Microsoft.NET.Sdk.StaticWebAssets.JSModules.targets.
+	-->
+	<EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
   </PropertyGroup>
 
   <ItemGroup>

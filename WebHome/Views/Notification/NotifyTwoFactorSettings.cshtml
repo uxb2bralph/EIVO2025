@@ -36,7 +36,30 @@
 {
     String Subject = $"網際優勢電子發票加值中心 設定兩步驟驗證";
     String body = (await Html.PartialAsync("~/Views/Account/Module/TwoFactorSettings.cshtml", _model)).RenderHtmlContentToString(HtmlEncoder);
-    body.SendMailMessage(mailTo, Subject);
+
+    // 取出頁面中 base64 MIME 格式的 QR Code (data:image/png;base64,...)，轉為郵件附件
+    List<System.Net.Mail.Attachment> attachments = new List<System.Net.Mail.Attachment>();
+    var qrMatch = System.Text.RegularExpressions.Regex.Match(body, @"data:(?<mime>image/[\w.+-]+);base64,(?<data>[A-Za-z0-9+/=]+)");
+    if (qrMatch.Success)
+    {
+        const String qrContentId = "TwoFactorQRCode";
+        byte[] qrImage = Convert.FromBase64String(qrMatch.Groups["data"].Value);
+        var qrAttachment = new System.Net.Mail.Attachment(new MemoryStream(qrImage), "GoogleAuthenticatorQRCode.png", qrMatch.Groups["mime"].Value)
+        {
+            ContentId = qrContentId,
+        };
+        attachments.Add(qrAttachment);
+
+        // 多數郵件軟體(如 Gmail、Outlook)會封鎖 data: URI 圖片，內文改以 cid 參照附件顯示
+        body = body.Replace(qrMatch.Value, $"cid:{qrContentId}");
+    }
+
+    String mailBody = body;
+    _ = Task.Run(() =>
+    {
+        mailBody.SendSmtpMessage(mailTo, Subject, ModelExtension.Properties.AppSettings.Default.WebMaster,
+            attachments.ToArray(), ModelExtension.Properties.AppSettings.Default.ReplyTo);
+    });
 }
  @{ 
      await Html.RenderPartialAsync("~/Views/Shared/AlertMessage.cshtml", model: "兩步驟驗證設定已送出至您的信箱!!");

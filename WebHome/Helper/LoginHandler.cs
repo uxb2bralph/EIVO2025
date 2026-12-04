@@ -9,6 +9,7 @@ using ModelCore.Locale;
 using ModelCore.Resource;
 using ModelCore.Security.MembershipManagement;
 using ModelCore.DataEntityWrapper;
+using WebHome.Infrastructure.Auditing;
 
 namespace WebHome.Helper
 {
@@ -29,7 +30,7 @@ namespace WebHome.Helper
         {
             using UserProfileManager models = new UserProfileManager();
             member = UserProfileFactory.CreateInstance(models, pid, password);
-            bool auth = processLoginUsingRole(out msg, member);
+            bool auth = processLoginUsingRole(out msg, member, pid, "帳號密碼");
             //if (up != null)
             //{
             //   if (up.Profile.UserProfileStatus.CurrentLevel == (int)Naming.MemberStatusDefinition.Wait_For_Check)
@@ -45,7 +46,7 @@ namespace WebHome.Helper
         {
             using UserProfileManager models = new UserProfileManager();
             UserProfileWrapper? up = UserProfileFactory.CreateInstance(models, pid);
-            return processLoginUsingRole(out msg, up);
+            return processLoginUsingRole(out msg, up, pid, "帳號(已驗證)");
         }
 
         //public bool NormalLogin(string pid)
@@ -89,7 +90,16 @@ namespace WebHome.Helper
         public bool ProcessLogin(X509Certificate2 signerCert, out string msg)
         {
             UserProfileWrapper? up = UserProfileFactory.CreateInstance(signerCert);
-            return processLoginUsingRole(out msg, up);
+            return processLoginUsingRole(out msg, up, signerCert.Subject, "憑證");
+        }
+
+        private bool processLoginUsingRole(out string? msg, UserProfileWrapper? up, string? loginId, string loginMethod)
+        {
+            bool auth = processLoginUsingRole(out msg, up);
+            AuditTrail.LogSecurityEvent(controller.HttpContext,
+                auth ? AuditCategory.Login : AuditCategory.LoginFailed,
+                up, loginId, loginMethod, auth ? null : msg);
+            return auth;
         }
 
         private bool processLoginUsingRole(out string? msg, UserProfileWrapper? up)

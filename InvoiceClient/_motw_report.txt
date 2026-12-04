@@ -1,0 +1,113 @@
+﻿targets exists=True
+total lines=7129
+3400:   <!--
+3401:     ============================================================
+3402:                                         BeforeResGen
+3403: 
+3404:     Redefine this target in your project in order to run tasks just before Resgen.
+3405:     ============================================================
+3406:     -->
+3407:   <Target Name="BeforeResGen"/>
+3408: 
+3409:   <!--
+3410:     ============================================================
+3411:                                         AfterResGen
+3412: 
+3413:     Redefine this target in your project in order to run tasks just after Resgen.
+3414:     ============================================================
+3415:     -->
+3416:   <Target Name="AfterResGen"/>
+3417: 
+3418:   <!--
+3419:     ============================================================
+3420:                                         CoreResGen
+3421:     ============================================================
+3422:     -->
+3423:   <Target
+3424:       Name="CoreResGen"
+3425:       DependsOnTargets="$(CoreResGenDependsOn)">
+3426: 
+3427:     <ItemGroup>
+3428:       <_Temporary Remove="@(_Temporary)" />
+3429:     </ItemGroup>
+3430: 
+3431:     <PropertyGroup>
+3432:       <GenerateResourceMSBuildArchitecture Condition="'$(GenerateResourceMSBuildArchitecture)' == ''">$(PlatformTargetAsMSBuildArchitecture)</GenerateResourceMSBuildArchitecture>
+3433: 
+3434:       <ResgenToolPath Condition="'$(ResgenToolPath)' == ''">$(TargetFrameworkSDKToolsDirectory)</ResgenToolPath>
+3435:     </PropertyGroup>
+3436: 
+3437:     <PropertyGroup Condition="'$(TargetFrameworkAsMSBuildRuntime)' != '' and '$(GenerateResourceMSBuildArchitecture)' != ''">
+3438:       <!-- In the general case, we want to fail to run the task if the task host it's requesting doesn't exist, because we'd rather let the
+3439:            user know there's something wrong than just silently generate something that's probably not quite right. However, in a few
+3440:            circumstances, there are tasks that are already aware of runtime / bitness concerns, in which case even if we go ahead and run
+3441:            the more recent version of the task, it should be able to generate something correct.  GenerateResource is one such task, so
+3442:            we check for the existence of the targeted task host so that we can use it preferentially, but if it can't be found, we'll fall
+3443:            back to the current task since it's still mostly correct.
+3444: 
+3445:            In particular, we need to do this because otherwise people with Dev10 on a machine that they upgrade to Win8 will be broken:
+3446:            they'll have ResGen from the 7.0A SDK installed, so launching ResGen will still work, but the CLR2 task host is only installed by
+3447:            the 8.0A SDK, which they won't have installed, and thus without this fallback mechanism, their projects targeting v3.5 will
+3448:            suddenly start failing to build.-->
+3449:       <GenerateResourceMSBuildRuntime
+3450:           Condition="'$(GenerateResourceMSBuildRuntime)' == '' and
+3451:                      $([MSBuild]::DoesTaskHostExist(`$(TargetFrameworkAsMSBuildRuntime)`, `$(GenerateResourceMSBuildArchitecture)`))">$(TargetFrameworkAsMSBuildRuntime)</GenerateResourceMSBuildRuntime>
+3452: 
+3453:       <!-- If the targeted runtime doesn't exist, fall back to current -->
+3454:       <GenerateResourceMSBuildRuntime Condition="'$(GenerateResourceMSBuildRuntime)' == ''">CurrentRuntime</GenerateResourceMSBuildRuntime>
+3455:     </PropertyGroup>
+3456: 
+3457:     <!-- 4.0 task has some new parameters that we want to make use of if we're targeting 4.0 -->
+3458:     <GenerateResource
+3459:         Sources="@(EmbeddedResource)"
+3460:         UseSourcePath="$(UseSourcePath)"
+3461:         References="@(ReferencePathWithRefAssemblies)"
+3462:         UsePreserializedResources="$(GenerateResourceUsePreserializedResources)"
+3463:         AdditionalInputs="$(MSBuildAllProjects)"
+3464:         NeverLockTypeAssemblies="$(GenerateResourceNeverLockTypeAssemblies)"
+3465:         StateFile="$(IntermediateOutputPath)$(MSBuildProjectFile).GenerateResource.cache"
+3466:         StronglyTypedClassName="%(EmbeddedResource.StronglyTypedClassName)"
+3467:         StronglyTypedFileName="%(EmbeddedResource.StronglyTypedFileName)"
+3468:         StronglyTypedLanguage="%(EmbeddedResource.StronglyTypedLanguage)"
+3469:         StronglyTypedNamespace="%(EmbeddedResource.StronglyTypedNamespace)"
+3470:         StronglyTypedManifestPrefix="%(EmbeddedResource.StronglyTypedManifestPrefix)"
+3471:         PublicClass="%(EmbeddedResource.PublicClass)"
+3472:         OutputResources="@(EmbeddedResource->'$(IntermediateOutputPath)%(ManifestResourceName).resources')"
+3473:         Condition="'%(EmbeddedResource.Type)' == 'Resx' and '%(EmbeddedResource.GenerateResource)' != 'false' and '$(GenerateResourceMSBuildRuntime)' != 'CLR2'"
+3474:         SdkToolsPath="$(ResgenToolPath)"
+3475:         ExecuteAsTool="$(ResGenExecuteAsTool)"
+3476:         EnvironmentVariables="$(ResGenEnvironment)"
+3477:         WarnOnBinaryFormatterUse="$(GenerateResourceWarnOnBinaryFormatterUse)"
+3478:         MSBuildRuntime="$(GenerateResourceMSBuildRuntime)"
+3479:         MSBuildArchitecture="$(GenerateResourceMSBuildArchitecture)"
+3480:         >
+3481: 
+3482:       <Output TaskParameter="FilesWritten" ItemName="FileWrites"/>
+3483:       <Output TaskParameter="StronglyTypedFileName" ItemName="Compile"/>
+3484: 
+3485:       <!-- Gather Sources as an output since it will contain OutputResource metadata indicating the final output resource that it was compiled into -->
+3486:       <Output TaskParameter="Sources" ItemName="_Temporary" />
+3487: 
+3488:     </GenerateResource>
+3489: 
+3490:     <!-- But we can't use those parameters if we're targeting 3.5, since we're using the 3.5 task -->
+3491:     <GenerateResource
+3492:         Sources="@(EmbeddedResource)"
+3493:         UseSourcePath="$(UseSourcePath)"
+3494:         References="@(ReferencePath)"
+3495:         AdditionalInputs="$(MSBuildAllProjects)"
+3496:         NeverLockTypeAssemblies="$(GenerateResourceNeverLockTypeAssemblies)"
+3497:         StateFile="$(IntermediateOutputPath)$(MSBuildProjectFile).GenerateResource.cache"
+3498:         StronglyTypedClassName="%(EmbeddedResource.StronglyTypedClassName)"
+3499:         StronglyTypedFileName="%(EmbeddedResource.StronglyTypedFileName)"
+3500:         StronglyTypedLanguage="%(EmbeddedResource.StronglyTypedLanguage)"
+=== target definitions containing GenerateResource ===
+=== GenerateResource task usages ===
+3432: <GenerateResourceMSBuildArchitecture Condition="'$(GenerateResourceMSBuildArchitecture)' == ''">$(PlatformTargetAsMSBuildArchitecture)</GenerateResourceMSBuildArchitecture>
+3449: <GenerateResourceMSBuildRuntime
+3454: <GenerateResourceMSBuildRuntime Condition="'$(GenerateResourceMSBuildRuntime)' == ''">CurrentRuntime</GenerateResourceMSBuildRuntime>
+3458: <GenerateResource
+3491: <GenerateResource
+=== search for MarkOfTheWeb / unblock properties in all MSBuild files ===
+=== resource string search in Microsoft.Build.Tasks.Core.dll ===
+MATCH: MSB3821: Couldn't process file {0} due to its being in the Internet or Restricted zone or having the mark of the web on the file. Remove the mark of the web if you trust these files and want to process them. Please follow MSBuild secure usage best practices - https://aka.ms/msbuild-security-documentation

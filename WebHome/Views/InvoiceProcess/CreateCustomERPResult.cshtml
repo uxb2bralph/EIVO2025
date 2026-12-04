@@ -97,8 +97,7 @@
     ModelSource<InvoiceItem> models;
     models = (ModelSource<InvoiceItem>)ViewContext.HttpContext.Items["Models"]!;
 
-    InquireInvoiceViewModel _viewModel = new InquireInvoiceViewModel();
-    ((SampleController<InvoiceItem>)ViewContext.HttpContext.Items["Controller"]).BuildViewModel(_viewModel);
+    InquireInvoiceViewModel _viewModel = await ((SampleController<InvoiceItem>)ViewContext.HttpContext.Items["Controller"]).PrepareViewModelAsync<InquireInvoiceViewModel>() ?? new InquireInvoiceViewModel();
 
     var profile = Context.GetUser();
 

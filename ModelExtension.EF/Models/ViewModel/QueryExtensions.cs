@@ -142,7 +142,7 @@ namespace ModelCore.Models.ViewModel
                     {
                         String trackCode = invoiceNo.Substring(0, 2);
                         String no = invoiceNo.Substring(2);
-                        items = items.Where(i => String.Compare(i.No, no) >= 0 && String.Compare(i.TrackCode, trackCode) >= 0);
+                        items = items.Where(i => (i.TrackCode == trackCode && String.Compare(i.No, no) >= 0));
 
                     }
                     else
@@ -155,8 +155,7 @@ namespace ModelCore.Models.ViewModel
                     {
                         String trackCode = invoiceNo.Substring(0, 2);
                         String no = invoiceNo.Substring(2);
-                        items = items.Where(i => String.Compare(i.No, no) <= 0 && String.Compare(i.TrackCode, trackCode) <= 0);
-
+                        items = items.Where(i => (i.TrackCode == trackCode && String.Compare(i.No, no) <= 0));
                     }
                     else
                     {
@@ -347,6 +346,15 @@ namespace ModelCore.Models.ViewModel
         {
             viewModel ??= new InquireInvoiceViewModel { };
             // InvoiceItem 對應的 CDS_Document 一律為 E_Invoice，不需再 JOIN CDS_Document 篩選 DocType
+
+            // 「註銷重開」後被取代的原發票（No 結尾加 '*'）預設不納入查詢結果。
+            // 以 Revoked IS NULL 過濾而非 No LIKE N'%*'，條件為 sargable，
+            // 可命中 filtered index IX_InvoiceItem_SellerID_InvoiceDate_Valid。
+            if (viewModel.IncludeRevoked != true)
+            {
+                items = items.Where(i => i.Revoked == null);
+            }
+
             if (viewModel.Cancelled.HasValue)
             {
                 if (viewModel.Cancelled == true)

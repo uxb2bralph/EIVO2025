@@ -498,6 +498,8 @@ namespace ModelCore.Locale
             修正 = 3,
             修改營業人資料 = 4,
             確認接收退回 = 5,
+            變更為應稅 = 6,
+            變更為免稅 = 7,
         }
 
         public enum InvoiceProcessType

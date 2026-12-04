@@ -49,6 +49,28 @@ namespace WebHome.Properties
         public IEnumerable<InvoiceNumberApplyWordSetting> InvoiceNumberApplyWordSetting { get; set; }
         public string ExceptionNotificationUrl { get; internal set; } = "~/Notification/DataUploadExceptionList";
         public string[] AllowCORS { get; set; } = { "http://localhost:5000", "http://localhost:5050", "https://egui.uxifs.com", "https://eguitest.uxifs.com" };
+        /// <summary>
+        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則信任任何來源。
+        /// </summary>
+        public string[] KnownProxies { get; set; } = [];
+        /// <summary>
+        /// 記錄資料異動前後值（dbo.EntityChangeLog）的實體類別名稱；清空即停用。
+        /// </summary>
+        public string[] AuditEntityTypes { get; set; } =
+        [
+            // 帳號與權限
+            "UserProfile", "UserProfileStatus", "UserProfileExtension", "UserRole", "UserAuth",
+            // 營業人
+            "Organization", "OrganizationStatus", "OrganizationExtension", "OrganizationCategory",
+            "OrganizationSettings", "OrganizationCustomSetting", "OrganizationBranch", "OrganizationToken",
+            "MasterOrganization", "BusinessRelationship", "InvoiceIssuerAgent", "EnterpriseGroupMember",
+            "CustomSmtpHost", "POSDevice",
+            // 字軌與配號
+            "InvoiceTrackCode", "InvoiceTrackCodeAssignment", "InvoiceNoInterval", "InvoiceNoMainAssignment",
+            "InvoicePeriodExchangeRate",
+        ];
+        /// <summary>單次存檔異動超過此筆數時，每個資料表 / 動作只記一筆摘要。</summary>
+        public int AuditEntityBatchLimit { get; set; } = 200;
     }
 
     public class InvoiceNumberApplySetting

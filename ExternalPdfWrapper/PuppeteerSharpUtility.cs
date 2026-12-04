@@ -59,6 +59,10 @@ namespace ExternalPdfWrapper
                 using var page = await _browser!.NewPageAsync();
                 Console.WriteLine("Navigating to: " + url);
 
+                // 列印用頁面常在 onload 呼叫 window.print()；headless 進入列印狀態後
+                // Page.printToPDF 會回 "Page is already being printed"，故先停用之
+                await page.EvaluateExpressionOnNewDocumentAsync("window.print = function () { };");
+
                 var navigationOptionsLocal = new NavigationOptions
                 {
                     Timeout = (int)(timeOutInMinute * 60000),
@@ -115,6 +119,7 @@ namespace ExternalPdfWrapper
 
             using var browser = await Puppeteer.LaunchAsync(launchOptions);
             using var page = await browser.NewPageAsync();
+            await page.EvaluateExpressionOnNewDocumentAsync("window.print = function () { };");
 
             await page.GoToAsync(htmlSource, new NavigationOptions
             {

@@ -34,6 +34,7 @@ using CommonLib.Core.DataWork;
 using CommonLib.Core.Utility;
 using ModelCore.DataEntityWrapper;
 using CommonLib.DataAccess;
+using System.Data.Entity;
 
 namespace WebHome.Controllers.Accounting
 {
@@ -44,13 +45,13 @@ namespace WebHome.Controllers.Accounting
         }
 
         // GET: TrackCode
-        public ActionResult Index(ExchangeRateQueryViewModel viewModel)
+        public ActionResult Index([FromJsonOrForm] ExchangeRateQueryViewModel viewModel)
         {
             ViewBag.ViewModel = viewModel;
             return View("~/Views/PeriodicalExchangeRate/Index.cshtml");
         }
 
-        public ActionResult Inquire(ExchangeRateQueryViewModel viewModel)
+        public ActionResult Inquire([FromJsonOrForm] ExchangeRateQueryViewModel viewModel)
         {
             ViewBag.ViewModel = viewModel;
             ExchangeRateQueryViewModel tmp = viewModel;
@@ -59,17 +60,31 @@ namespace WebHome.Controllers.Accounting
                 tmp = JsonConvert.DeserializeObject<ExchangeRateQueryViewModel>(viewModel.KeyID.DecryptData());
 
             }
-            if (!tmp.PeriodID.HasValue)
+
+            int startPeriod = tmp!.PeriodID ?? -1;
+            int endPeriod = startPeriod + 1;
+
+            if (tmp.Year.HasValue)
             {
-                tmp.PeriodID = tmp.Year * 100 + tmp.PeriodNo;
+                startPeriod = tmp.Year.Value * 100;
+                endPeriod = startPeriod + 1;
             }
 
-            IQueryable<InvoicePeriodExchangeRate> items = models.GetTable<InvoicePeriodExchangeRate>();
-            if(tmp.PeriodID.HasValue)
+            if (tmp.PeriodNo.HasValue)
             {
-                items = items
-                    .Where(t => t.PeriodID == tmp.PeriodID);
+                startPeriod += tmp.PeriodNo.Value;
+                endPeriod = startPeriod + 1;
             }
+            else if (tmp.Year.HasValue)
+            {
+                endPeriod += 6;
+            }
+
+
+            IQueryable<InvoicePeriodExchangeRate> items = 
+                models!.GetTable<InvoicePeriodExchangeRate>()
+                .Where(t => t.PeriodID >= startPeriod && t.PeriodID < endPeriod)
+                .AsNoTracking();
 
             if(tmp.CurrencyID.HasValue)
             {
@@ -83,7 +98,7 @@ namespace WebHome.Controllers.Accounting
                 {
                     tmp.Currency = "TWD";
                 }
-                items = items.Where(t => t.Currency.AbbrevName.StartsWith(tmp.Currency));
+                items = items.Where(t => t.Currency != null && t.Currency.AbbrevName != null && t.Currency.AbbrevName.StartsWith(tmp.Currency));
             }
 
             if (!(tmp.PageSize > 0))
@@ -97,7 +112,7 @@ namespace WebHome.Controllers.Accounting
 
         }
 
-        public ActionResult CommitItem(ExchangeRateQueryViewModel viewModel, GenericDbContext<ApplicationDbContext>? db = null)
+        public ActionResult CommitItem([FromJsonOrForm] ExchangeRateQueryViewModel viewModel, GenericDbContext<ApplicationDbContext>? db = null)
         {
             UserProfileWrapper profile = HttpContext.GetUser();
             ViewBag.ViewModel = viewModel;
@@ -228,7 +243,7 @@ namespace WebHome.Controllers.Accounting
         }
 
 
-        public ActionResult DeleteItem(ExchangeRateQueryViewModel viewModel)
+        public ActionResult DeleteItem([FromJsonOrForm] ExchangeRateQueryViewModel viewModel)
         {
             UserProfileWrapper profile = HttpContext.GetUser();
             ViewBag.ViewModel = viewModel;
@@ -250,7 +265,7 @@ namespace WebHome.Controllers.Accounting
 
         }
 
-        public ActionResult ProcessDataItem(ExchangeRateQueryViewModel viewModel)
+        public ActionResult ProcessDataItem([FromJsonOrForm] ExchangeRateQueryViewModel viewModel)
         {
             ViewResult result = (ViewResult)Inquire(viewModel);
             result.ViewName = "~/Views/PeriodicalExchangeRate/DataQuery/ExchangeRateList.cshtml";

@@ -29,6 +29,27 @@
             @if (_profile.IsSystemAdmin())
             {
                 <input type="button" class="btn mr-2" name="btnBuyer" value="下載買受人資料" onclick="uiInvoiceQuery.saveBuyer();" />
+                <input type="button" class="btn mr-2" name="btnExport" value="匯出發票資料" onclick="uiInvoiceQuery.exportPortable();" />
+                <script>
+                    //比照 ERP下載：送出查詢條件(+勾選項目)，背景產生可攜格式檔，回傳下載提示並輪詢
+                    uiInvoiceQuery.exportPortable = function () {
+
+                        var $formData = $('#queryArea').find('input,select,textarea').serializeObject();
+                        $formData = $.extend($formData, $('input[name="chkItem"]').serializeObject());
+                        showLoading();
+                        $.postJSON('@(Url.Action("ExportPortableInvoice", "InvoiceProcess"))', $formData, function (data) {
+                            hideLoading();
+                            if ($.isPlainObject(data)) {
+                                if (data.message != undefined) {
+                                    alert(data.message);
+                                }
+                            } else {
+                                $(data).appendTo($('body'));
+                            }
+                        });
+
+                    }
+                </script>
             }
             @if (_profile.IsSystemAdmin() || _profile.CurrentUserRole.OrganizationCategory.Company.ReceiptNo == "43460094")
             {

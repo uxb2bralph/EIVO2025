@@ -262,7 +262,6 @@ namespace InvoiceClient.Agent.TurnkeyProcess
 
             String fileName = Path.GetFileName(invFile);
             String fullPath = Path.Combine(_inProgressPath, fileName);
-            String backupPath = Path.Combine(Logger.LogDailyPath, fileName);
 
             try
             {
@@ -341,7 +340,7 @@ namespace InvoiceClient.Agent.TurnkeyProcess
                                     {
                                         String warning = $"{data.OuterXml}\r\n{ModelState.ErrorMessage()}";
                                         Logger.Warn(warning);
-                                        //$"E0501({backupPath}):\r\n{warning}".PushToLineNotify();
+                                        //$"E0501({fileName}):\r\n{warning}".PushToLineNotify();
                                     }
                                 }
 
@@ -353,7 +352,7 @@ namespace InvoiceClient.Agent.TurnkeyProcess
                         }
                     }
                 }
-                storeFile(fullPath, backupPath);
+                storeBackup(fullPath, fileName);
 
             }
             catch (Exception ex)

@@ -81,9 +81,12 @@
 </body>
 
 </html>
+@if (_viewModel?.IsPDF != true)
+{
+    <script>
+        window.onload = function() {
+            window.print();
+        };
+    </script>
+}
 
-<script>
-  window.onload = function () {
-    window.print();
-  };
-</script>

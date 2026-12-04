@@ -869,8 +869,21 @@ namespace ModelCore.Helper
             Naming.VoidActionMode? mode = (Naming.VoidActionMode?)request.RequestType;
             if (mode == Naming.VoidActionMode.註銷作廢
                 || mode == Naming.VoidActionMode.索取紙本
-                || mode == Naming.VoidActionMode.修正)
+                || mode == Naming.VoidActionMode.修正
+                || mode == Naming.VoidActionMode.變更為應稅
+                || mode == Naming.VoidActionMode.變更為免稅)
             {
+                if (mode == Naming.VoidActionMode.變更為應稅)
+                {
+                    item.ChangeToTaxable();
+                    models.SubmitChanges();
+                }
+                else if (mode == Naming.VoidActionMode.變更為免稅)
+                {
+                    item.ChangeToTaxFree();
+                    models.SubmitChanges();
+                }
+
                 if (mode == Naming.VoidActionMode.索取紙本
                     && item.InvoiceCancellation == null)
                 {
@@ -909,6 +922,90 @@ namespace ModelCore.Helper
                 c0401.Save(Path.Combine(storedPath, $"INV0401_{item.TrackCode}{item.No}_{DateTime.Now.Ticks}.xml"));
 
                 CommitToVoidInvoice(models, request);
+            }
+        }
+
+        /// <summary>
+        /// 將發票課稅別改為應稅並重算金額：
+        /// 應稅銷售額 = 應稅 + 免稅 + 零稅率銷售額；免稅/零稅率銷售額歸 0；
+        /// B2C 稅額 = 0 (稅內含)，B2B 稅額 = Round(銷售額 × 稅率)；總計 = 銷售額 + 稅額。
+        /// </summary>
+        public static void ChangeToTaxable(this InvoiceItem item)
+        {
+            var amount = item.InvoiceAmountType;
+            if (amount == null)
+            {
+                return;
+            }
+
+            amount.TaxType = (byte)Naming.TaxTypeDefinition.應稅;
+            amount.ZeroTaxRateReason = null;
+            if (!(amount.TaxRate > 0))
+            {
+                // 原為免稅/零稅率時稅率可能為 0，改用預設稅率
+                amount.TaxRate = ModelExtension.Properties.AppSettings.Default.DefaultTaxRate;
+            }
+
+            amount.SalesAmount = (amount.SalesAmount ?? 0)
+                + (amount.FreeTaxSalesAmount ?? 0)
+                + (amount.ZeroTaxSalesAmount ?? 0);
+            amount.FreeTaxSalesAmount = 0;
+            amount.ZeroTaxSalesAmount = 0;
+
+            amount.TaxAmount = item.InvoiceBuyer?.IsB2C() == true
+                ? 0
+                : Math.Round(amount.SalesAmount.Value * amount.TaxRate.Value, MidpointRounding.AwayFromZero);
+            amount.TotalAmount = amount.SalesAmount + amount.TaxAmount;
+            amount.TotalAmountInChinese = ValidityAgent.MoneyShow(amount.TotalAmount);
+
+            // 明細課稅別一併改為應稅，避免與表頭不一致
+            foreach (var product in item.Product)
+            {
+                foreach (var productItem in product.InvoiceProductItem)
+                {
+                    if (productItem.TaxType.HasValue)
+                    {
+                        productItem.TaxType = (byte)Naming.TaxTypeDefinition.應稅;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 將發票課稅別改為免稅並重算金額：
+        /// 免稅銷售額 = 應稅 + 免稅 + 零稅率銷售額；應稅/零稅率銷售額歸 0；
+        /// 稅額 = 0；總計 = 免稅銷售額。
+        /// </summary>
+        public static void ChangeToTaxFree(this InvoiceItem item)
+        {
+            var amount = item.InvoiceAmountType;
+            if (amount == null)
+            {
+                return;
+            }
+
+            amount.TaxType = (byte)Naming.TaxTypeDefinition.免稅;
+            amount.ZeroTaxRateReason = null;
+
+            amount.FreeTaxSalesAmount = (amount.SalesAmount ?? 0)
+                + (amount.FreeTaxSalesAmount ?? 0)
+                + (amount.ZeroTaxSalesAmount ?? 0);
+            amount.SalesAmount = 0;
+            amount.ZeroTaxSalesAmount = 0;
+            amount.TaxAmount = 0;
+            amount.TotalAmount = amount.FreeTaxSalesAmount;
+            amount.TotalAmountInChinese = ValidityAgent.MoneyShow(amount.TotalAmount);
+
+            // 明細課稅別一併改為免稅，避免與表頭不一致
+            foreach (var product in item.Product)
+            {
+                foreach (var productItem in product.InvoiceProductItem)
+                {
+                    if (productItem.TaxType.HasValue)
+                    {
+                        productItem.TaxType = (byte)Naming.TaxTypeDefinition.免稅;
+                    }
+                }
             }
         }
 

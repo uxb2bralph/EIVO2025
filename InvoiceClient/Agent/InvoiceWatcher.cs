@@ -38,11 +38,7 @@ namespace InvoiceClient.Agent
 
         public ITransferManager TransferManager { get; set; }
 
-        public static readonly HttpClient TheHttpClient = new HttpClient(new HttpClientHandler
-        {
-            SslProtocols = SslProtocols.Tls13
-                | SslProtocols.Tls12
-        })
+        public static readonly HttpClient TheHttpClient = new HttpClient(Helper.HttpClientHelper.CreateHandler())
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
@@ -490,6 +486,95 @@ namespace InvoiceClient.Agent
         {
             var result = invSvc.UploadInvoice(docInv).ConvertTo<Root>();
             return result;
+        }
+
+        private String? _backupPath;
+        /// <summary>
+        /// 處理完成檔案之備份位置，預設為 Logger.LogDailyPath（每日 log 目錄）。
+        /// 可設定為本機目錄，或以下列格式透過 scp 傳送至備份主機：
+        /// <code>scp [-P port] id[:pass]@hostname:target_path</code>
+        /// 省略 pass 表示使用金鑰（key authentication）登入，
+        /// 金鑰取自執行帳號之 %USERPROFILE%\.ssh\id_ed25519 / id_ecdsa / id_rsa。
+        /// </summary>
+        public String BackupPath
+        {
+            get => _backupPath ?? Logger.LogDailyPath;
+            set => _backupPath = value.GetEfficientString();
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex __ScpPattern = new System.Text.RegularExpressions.Regex(
+            @"^scp\s+(?:-P\s*(?<port>\d+)\s+)?(?<user>[^\s:@]+)(?::(?<pass>.*))?@(?<host>[^\s:@]+):(?<path>.*)$",
+            System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>
+        /// 將處理完成之檔案移至 <see cref="BackupPath"/>（本機目錄或 scp 遠端主機）。
+        /// scp 傳送失敗時，改存於 Logger.LogDailyPath，避免遺失檔案。
+        /// </summary>
+        /// <param name="srcName">待備份之檔案完整路徑</param>
+        /// <param name="fileName">備份檔名，預設同來源檔名</param>
+        protected void storeBackup(String srcName, String? fileName = null)
+        {
+            fileName ??= Path.GetFileName(srcName);
+            var backupPath = BackupPath;
+            var match = __ScpPattern.Match(backupPath);
+
+            if (!match.Success)
+            {
+                backupPath.CheckStoredPath();
+                storeFile(srcName, Path.Combine(backupPath, fileName));
+                return;
+            }
+
+            try
+            {
+                var host = match.Groups["host"].Value;
+                var user = match.Groups["user"].Value;
+                var port = match.Groups["port"].Success ? int.Parse(match.Groups["port"].Value) : 22;
+                var targetPath = match.Groups["path"].Value;
+                // target_path 視為遠端目錄；空白則上傳至登入帳號之家目錄。
+                var remoteFile = String.IsNullOrEmpty(targetPath)
+                    ? fileName
+                    : $"{targetPath.TrimEnd('/')}/{fileName}";
+
+                Renci.SshNet.AuthenticationMethod authentication;
+                if (match.Groups["pass"].Success)
+                {
+                    authentication = new Renci.SshNet.PasswordAuthenticationMethod(user, match.Groups["pass"].Value);
+                }
+                else
+                {
+                    var sshDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
+                    var keyFiles = new[] { "id_ed25519", "id_ecdsa", "id_rsa" }
+                        .Select(k => Path.Combine(sshDir, k))
+                        .Where(File.Exists)
+                        .Select(k => (Renci.SshNet.IPrivateKeySource)new Renci.SshNet.PrivateKeyFile(k))
+                        .ToArray();
+                    if (keyFiles.Length == 0)
+                    {
+                        throw new FileNotFoundException($"scp 金鑰登入找不到私鑰檔：{sshDir}\\id_ed25519|id_ecdsa|id_rsa");
+                    }
+                    authentication = new Renci.SshNet.PrivateKeyAuthenticationMethod(user, keyFiles);
+                }
+
+                var connection = new Renci.SshNet.ConnectionInfo(host, port, user, authentication);
+                using (var client = new Renci.SshNet.ScpClient(connection))
+                {
+                    client.Connect();
+                    using (var stream = File.OpenRead(srcName))
+                    {
+                        client.Upload(stream, remoteFile);
+                    }
+                    client.Disconnect();
+                }
+
+                File.Delete(srcName);
+            }
+            catch (Exception ex)
+            {
+                // 錯誤訊息不可帶出 BackupPath 原文（可能含密碼）。
+                Logger.Error($"scp backup failed: {srcName} => {match.Groups["user"].Value}@{match.Groups["host"].Value}:{match.Groups["path"].Value}\r\n{ex}");
+                storeFile(srcName, Path.Combine(Logger.LogDailyPath, fileName));
+            }
         }
 
         protected void storeFile(String srcName, String destName)

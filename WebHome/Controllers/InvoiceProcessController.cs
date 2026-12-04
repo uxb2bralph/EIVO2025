@@ -36,6 +36,8 @@ using WebHome.Models.ViewModel;
 using WebHome.Properties;
 using ZXing;
 using CommonLib.DataAccess;
+using Microsoft.Extensions.DependencyInjection;
+using WebHome.Infrastructure.BackgroundTasks;
 
 namespace WebHome.Controllers
 {
@@ -693,6 +695,49 @@ namespace WebHome.Controllers
             return result;
         }
 
+        /// <summary>
+        /// 匯出發票資料（跨實例可攜格式，NDJSON + gzip），流程比照「ERP下載」：
+        /// 建立 ProcessRequest → 排入背景作業 → 回傳下載提示，由前端輪詢 CheckResource 後下載。
+        /// 有勾選發票（chkItem）時只匯出勾選項目，否則匯出整個查詢結果。
+        /// 檔案含買受人個資，限系統管理員。
+        /// </summary>
+        [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS })]
+        public ActionResult ExportPortableInvoice([FromJsonOrForm] InquireInvoiceViewModel viewModel)
+        {
+            if (viewModel == null || !ModelState.IsValid)
+            {
+                return Json(new { result = false, message = ModelState.ErrorMessage() });
+            }
+
+            var profile = HttpContext.GetUser();
+            ProcessRequest processItem = new ProcessRequest
+            {
+                Sender = profile?.Entity.UID,
+                SubmitDate = DateTime.Now,
+                ProcessStart = DateTime.Now,
+                ResponsePath = Path.Combine(CommonLib.Core.Utility.FileLogger.Logger.LogDailyPath, $"{Guid.NewGuid()}.ndjson.gz"),
+            };
+            models!.GetTable<ProcessRequest>().Add(processItem);
+            models.SubmitChanges();
+
+            int taskID = processItem.TaskID;
+            String resultFile = processItem.ResponsePath;
+            var factory = HttpContext.RequestServices.GetRequiredService<ModelCore.Portable.IPortableDataServiceFactory>();
+            var (jobUID, jobRoleIndex) = profile.ForBackgroundWork();
+            HttpContext.EnqueueBackgroundWork("InvoiceProcess/ExportPortableInvoice",
+                token => new ValueTask(WebHome.Infrastructure.BackgroundTasks.PortableExportJob.RunInvoiceAsync(
+                    factory, taskID, resultFile, viewModel, jobUID, jobRoleIndex, token)));
+
+            return View("~/Views/Shared/Module/PromptCheckDownload.cshtml",
+                    new AttachmentViewModel
+                    {
+                        TaskID = taskID,
+                        FileName = resultFile,
+                        FileDownloadName = $"Invoice_{DateTime.Now:yyyyMMddHHmmss}.ndjson.gz",
+                        ContentType = "application/gzip",
+                    });
+        }
+
         public async Task<ActionResult> ExportInvoiceBuyerAsync(InquireInvoiceViewModel viewModel)
         {
             //DataLoadOptions ops = new DataLoadOptions();
@@ -1087,11 +1132,38 @@ namespace WebHome.Controllers
                 }
                 else
                 {
-                    if (viewModel.Mode == Naming.VoidActionMode.修正)
+                    if (viewModel!.Mode == Naming.VoidActionMode.修正)
                     {
                         if (viewModel?.ReviseContent?.ReceiptNo.CheckRegno() != true)
                         {
                             ModelState.AddModelError("Message", "公司統一編號錯誤!!");
+                        }
+                    }
+
+                    if (viewModel!.Mode == Naming.VoidActionMode.變更為應稅)
+                    {
+                        var taxableItems = items
+                            .Where(i => i.InvoiceAmountType == null || i.InvoiceAmountType.TaxType == (byte)Naming.TaxTypeDefinition.應稅)
+                            .Select(i => $"{i.TrackCode}{i.No}")
+                            .ToList();
+
+                        if (taxableItems.Count > 0)
+                        {
+                            ModelState.AddModelError("Message",
+                                $"下列發票已為應稅或無金額資料，無需變更稅別：\r\n{String.Join("\r\n", taxableItems)}");
+                        }
+                    }
+                    else if (viewModel!.Mode == Naming.VoidActionMode.變更為免稅)
+                    {
+                        var taxFreeItems = items
+                            .Where(i => i.InvoiceAmountType == null || i.InvoiceAmountType.TaxType == (byte)Naming.TaxTypeDefinition.免稅)
+                            .Select(i => $"{i.TrackCode}{i.No}")
+                            .ToList();
+
+                        if (taxFreeItems.Count > 0)
+                        {
+                            ModelState.AddModelError("Message",
+                                $"下列發票已為免稅或無金額資料，無需變更稅別：\r\n{String.Join("\r\n", taxFreeItems)}");
                         }
                     }
 

@@ -1,4 +1,4 @@
-﻿
+
 @using System.IO
 @using System.Linq.Expressions
 
@@ -16,7 +16,6 @@
 <!--交易畫面標題-->
 @{ 
     TaxMediaQueryViewModel _viewModel = (TaxMediaQueryViewModel)ViewBag.ViewModel;
-    AttachmentViewModel _downloadViewModel = this.Model as AttachmentViewModel;
 }
 @{ await Html.RenderPartialAsync("~/Views/SiteAction/FunctionTitleBar.cshtml", "發票媒體申報檔查詢／匯出");}
 
@@ -143,14 +142,21 @@
 
             download: function () {
 
-                var $postForm = $('#theForm');
-                $postForm.prop('action', '@Html.Raw(Url.Action("InquireInvoiceMedia","InvoiceQuery"))').submit();
-                //showLoading();
+                var $formData = $('#theForm').find('input,select,textarea').serializeObject();
+
+                showLoading();
+                $.postJSON('@Html.Raw(Url.Action("InquireInvoiceMedia","InvoiceQuery"))', $formData, function (data) {
+                    hideLoading();
+                    if ($.isPlainObject(data)) {
+                        if (data.message != undefined) {
+                            alert(data.message);
+                        }
+                    } else {
+                        $(data).appendTo($('body'));
+                    }
+                });
             },
         };
     });
 </script>
-@if (_downloadViewModel != null)
-{
-    await Html.RenderPartialAsync("~/Views/Shared/Module/PromptCheckDownload.cshtml", _downloadViewModel);
-}
+

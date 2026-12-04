@@ -40,19 +40,28 @@
                                     c => c.CategoryID == (int)Naming.CategoryID.COMP_E_INVOICE_B2C_SELLER
                                         || c.CategoryID == (int)Naming.CategoryID.COMP_VIRTUAL_CHANNEL
                                         || c.CategoryID == (int)Naming.CategoryID.COMP_E_INVOICE_GOOGLE_TW
-                                        || c.CategoryID == (int)Naming.CategoryID.COMP_INVOICE_AGENT));
+                                        || c.CategoryID == (int)Naming.CategoryID.COMP_CROSS_BORDER_MURCHANT
+                                        || c.CategoryID == (int)Naming.CategoryID.COMP_INVOICE_AGENT))
+                        .Where(o => o.ReceiptNo == "27934855" || o.ReceiptNo == "42523557");
 
         if (_viewModel.KeyItems?.Length > 0)
         {
             orgItems = orgItems.Where(o => _viewModel.KeyItems.Contains(o.ReceiptNo));
         }
 
-        var agents = models.GetTable<InvoiceIssuerAgent>().Where(a => orgItems.Any(o => a.IssuerID == o.CompanyID))
-                        .Join(models.GetTable<Organization>(), a => a.AgentID, c => c.CompanyID, (a, c) => c);
+        // var agents = models.GetTable<InvoiceIssuerAgent>().Where(a => orgItems.Any(o => a.IssuerID == o.CompanyID))
+        //                 .Join(models.GetTable<Organization>(), a => a.AgentID, c => c.CompanyID, (a, c) => c);
 
-        var items = orgItems.Union(agents)
-            .Where(o => o.ContactEmail != null)
-            .Select(o => o.ContactEmail);
+        // var items = orgItems.Union(agents)
+        //     .Where(o => o.ContactEmail != null)
+        //     .Select(o => o.ContactEmail);
+
+        var items = orgItems
+            .SelectMany(o => o.OrganizationCategory)
+            .SelectMany(c => c.UserRole)
+            .Select(r => r.UserProfile.EMail)
+            .Where(o => o != null);
+
         _model = items
             .ToList()
             .Select(m => m.GetEfficientString())
@@ -64,7 +73,7 @@
 }
 @if (_model!=null)
 {
-    String Subject = $"網際優勢電子發票加值中心 系統公告";
+    String Subject = $"[System Update Notice] e-GUI Value-Added Service Center — Two-Factor Authentication (Google Authenticator) effective Nov 25, 2026";
     String body = (await Html.PartialAsync("~/Views/Notification/Module/Announcement.cshtml")).RenderHtmlContentToString(HtmlEncoder);
     foreach (var mailTo in _model)
     {

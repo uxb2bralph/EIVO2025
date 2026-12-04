@@ -61,8 +61,11 @@
     }
     models.MarkPrintedLog(item.Doc.InvoiceItem, profile.Entity);
 }
-<script>
-    window.onload = function () {
-        window.print();
-    };
-</script>
+@if (_viewModel?.IsPDF != true)
+{
+    <script>
+        window.onload = function() {
+            window.print();
+        };
+    </script>
+}

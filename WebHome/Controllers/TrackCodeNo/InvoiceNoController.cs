@@ -400,6 +400,19 @@ namespace WebHome.Controllers.TrackCodeNo
                 models.SubmitChanges();
             }
 
+            // 新增時 InvoiceTrackCodeAssignment / InvoiceNoInterval 為 new 出來的實體(非 Lazy Loading Proxy)，
+            // Seller、Track 等導覽屬性不會自動載入；以 Include 重新查詢，EF 會補齊已追蹤實體的導覽屬性。
+            var intervalID = model.IntervalID;
+            model = models.GetTable<InvoiceNoInterval>()
+                .Include(i => i.InvoiceTrackCodeAssignment).ThenInclude(a => a.Seller).ThenInclude(s => s.POSDevice)
+                .Include(i => i.InvoiceTrackCodeAssignment).ThenInclude(a => a.Seller).ThenInclude(s => s.MasterOrganization)
+                .Include(i => i.InvoiceTrackCodeAssignment).ThenInclude(a => a.Track)
+                .Include(i => i.InvoiceTrackCodeAssignment).ThenInclude(a => a.InvoiceNoMainAssignment)
+                .Include(i => i.InvoiceNoSegment)
+                .Include(i => i.InvoiceNoAssignment)
+                .Include(i => i.InvoiceNoAllocation)
+                .AsSplitQuery()
+                .First(i => i.IntervalID == intervalID);
 
             return View("~/Views/InvoiceNo/Module/DataItem.cshtml", model);
 

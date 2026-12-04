@@ -27,6 +27,8 @@
             <button type="button" class="btn" name="btnVoidCancellation" onclick="uiInvoiceQuery.voidInvoice(@((int)Naming.VoidActionMode.註銷作廢));">註銷作廢發票</button>
             <button type="button" class="btn" name="btnRequestPrint" onclick="uiInvoiceQuery.voidInvoice(@((int)Naming.VoidActionMode.索取紙本));">索取紙本</button>
             <button type="button" class="btn" name="btnBuyerReceiptNo" onclick="uiInvoiceQuery.voidInvoice(@((int)Naming.VoidActionMode.修正));">變更買受人統編</button>
+            <button type="button" class="btn" name="btnChangeToTaxable" onclick="uiInvoiceQuery.voidInvoice(@((int)Naming.VoidActionMode.變更為應稅));">變更稅別為應稅</button>
+            <button type="button" class="btn" name="btnChangeToTaxFree" onclick="uiInvoiceQuery.voidInvoice(@((int)Naming.VoidActionMode.變更為免稅));">變更稅別為免稅</button>
         </td>
     </tr>
     @if (_viewModel?.SellerID.HasValue == true)
@@ -69,7 +71,12 @@
                 return false;
             }
 
-            if (!confirm('確定註銷選取的發票？')) {
+            var confirmMessage = mode == @((int)Naming.VoidActionMode.變更為應稅)
+                ? '確定將選取的發票註銷並變更稅別為應稅？\n(免稅/零稅率銷售額將併入應稅銷售額，B2B 發票將重算營業稅額)'
+                : mode == @((int)Naming.VoidActionMode.變更為免稅)
+                    ? '確定將選取的發票註銷並變更稅別為免稅？\n(應稅/零稅率銷售額將併入免稅銷售額，營業稅額歸 0)'
+                    : '確定註銷選取的發票？';
+            if (!confirm(confirmMessage)) {
                 return false;
             }
 

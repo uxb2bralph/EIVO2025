@@ -169,7 +169,7 @@
         <option value="BK0001">SmartPay金融卡</option>
         <option value="1H0001">一卡通</option>*@
                         <option value="CQ0001" selected="@(_viewModel.CarrierType == "CQ0001")">自然人憑證條碼</option>
-                        <option value="3J0001" selected="@(_viewModel.CarrierType == "3J0001")">網際優勢會員條碼</option>
+                        <option value="@Html.Raw(ModelExtension.Properties.AppSettings.Default.DefaultUserCarrierType)" selected="@(_viewModel.CarrierType == ModelExtension.Properties.AppSettings.Default.DefaultUserCarrierType)">網際優勢會員條碼</option>
                         <option value="5G0001" selected="@(_viewModel.CarrierType == "5G0001")">境外電商</option>
                     </select>
                     @*<script>

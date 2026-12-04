@@ -307,6 +307,49 @@ namespace WebHome.Controllers
 
         }
 
+        /// <summary>
+        /// 匯出折讓資料（跨實例可攜格式，NDJSON + gzip），流程比照 InvoiceProcess/ExportPortableInvoice：
+        /// 建立 ProcessRequest → 排入背景作業 → 回傳下載提示，由前端輪詢 CheckResource 後下載。
+        /// 有勾選折讓（chkItem）時只匯出勾選項目，否則匯出整個查詢結果。檔案含買受人個資，限系統管理員。
+        /// </summary>
+        [WebHome.Helper.Security.Authorization.RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS })]
+        public ActionResult ExportPortableAllowance([FromJsonOrForm] InquireInvoiceViewModel viewModel)
+        {
+            if (viewModel == null || !ModelState.IsValid)
+            {
+                return Json(new { result = false, message = ModelState.ErrorMessage() });
+            }
+
+            var profile = HttpContext.GetUser();
+            ProcessRequest processItem = new ProcessRequest
+            {
+                Sender = profile?.Entity.UID,
+                SubmitDate = DateTime.Now,
+                ProcessStart = DateTime.Now,
+                ResponsePath = Path.Combine(CommonLib.Core.Utility.FileLogger.Logger.LogDailyPath, $"{Guid.NewGuid()}.ndjson.gz"),
+            };
+            models!.GetTable<ProcessRequest>().Add(processItem);
+            models.SubmitChanges();
+
+            int taskID = processItem.TaskID;
+            String resultFile = processItem.ResponsePath;
+            var factory = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<ModelCore.Portable.IPortableDataServiceFactory>(HttpContext.RequestServices);
+            var (jobUID, jobRoleIndex) = profile.ForBackgroundWork();
+            HttpContext.EnqueueBackgroundWork("AllowanceProcess/ExportPortableAllowance",
+                token => new ValueTask(PortableExportJob.RunAllowanceAsync(
+                    factory, taskID, resultFile, viewModel, jobUID, jobRoleIndex, token)));
+
+            return View("~/Views/Shared/Module/PromptCheckDownload.cshtml",
+                    new AttachmentViewModel
+                    {
+                        TaskID = taskID,
+                        FileName = resultFile,
+                        FileDownloadName = $"Allowance_{DateTime.Now:yyyyMMddHHmmss}.ndjson.gz",
+                        ContentType = "application/gzip",
+                    });
+        }
+
         //背景作業：不可沿用請求的 models／profile，改以 viewModel + uid/roleIndex 重建查詢。
         static void saveAsExcel(int taskID, String resultFile, InquireInvoiceViewModel viewModel, int? uid, int? roleIndex)
         {

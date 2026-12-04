@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
 using ModelCore.Security.MembershipManagement;
 using ModelCore.DataEntityWrapper;
+using WebHome.Infrastructure.Auditing;
 
 namespace WebHome.Helper
 {
@@ -61,11 +62,6 @@ namespace WebHome.Helper
                         MaxAge = TimeSpan.FromHours(24),
                     });
             }
-
-
-            /// process sign-on user profile
-            /// 
-            var roles = profile.Entity.UserRole.Select(r => r.UserRoleDefinition).ToArray();
         }
 
 
@@ -96,6 +92,27 @@ namespace WebHome.Helper
 
         public static async void Logout(this HttpContext context)
         {
+            // 顯示登入頁時也會呼叫 Logout，只記錄原本已登入者
+            if (context.User.Identity?.IsAuthenticated == true)
+            {
+                var pid = context.User.FindFirst("Name")?.Value;
+                var profile = context.GetCacheValue("userProfile") as UserProfileWrapper;
+                if (profile == null && !String.IsNullOrEmpty(pid))
+                {
+                    // Session 快取已過期（登入 Cookie 仍有效）：以 PID 補查 UID
+                    try
+                    {
+                        profile = pid.getLoginUser();
+                    }
+                    catch (Exception ex)
+                    {
+                        ApplicationLogging.LoggerFactory.CreateLogger(typeof(LoginExtension))
+                            .LogError(ex, ex.Message);
+                    }
+                }
+                AuditTrail.LogSecurityEvent(context, AuditCategory.Logout, profile, pid);
+            }
+
             context.Response.Cookies.Delete("userID");
             await context.SignOutAsync();
             context.ClearCache();
@@ -131,6 +148,7 @@ namespace WebHome.Helper
                             if (profile != null)
                             {
                                 await context.SignOnAsync(profile);
+                                AuditTrail.LogSecurityEvent(context, AuditCategory.AutoLogin, profile, functionName: "記住我 Cookie");
                             }
                         }
                         catch (Exception ex)

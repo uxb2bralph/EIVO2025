@@ -55,7 +55,7 @@
         <td><input class="form-control" name="UnitCost" type="number" required min="1" step="1" value="@(_unitCost(i))" placeholder="請輸入單價!!" /></td>
         <td><input class="form-control" name="CostAmount" type="number" value="@(_costAmount(i))" /></td>
         <td><input class="form-control" name="ItemRemark" type="text" value="@(_itemRemark(i))" /></td>
-        <td>
+        <td class="text-nowrap">
             @if (i == _renderCount - 1)
             {
                 <button type="button" class="btn" onclick="uiInvoice.addRow();">新增</button>

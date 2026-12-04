@@ -91,10 +91,11 @@ namespace WebHome.Controllers
 
             ViewBag.ViewModel = viewModel;
 
-            //已輸入發票號碼即可直接定位資料，日期區間改為非必填；未輸入時仍須以日期限縮查詢範圍。
+            //已輸入發票號碼即可直接定位資料，或登入者為系統管理員時，日期區間改為非必填；其餘情況仍須以日期限縮查詢範圍。
             bool hasInvoiceNo = viewModel.InvoiceNo.GetEfficientString() != null;
+            bool dateOptional = hasInvoiceNo || HttpContext.GetUser()?.IsSystemAdmin() == true;
 
-            if (!hasInvoiceNo)
+            if (!dateOptional)
             {
                 if (!viewModel.InvoiceDateFrom.HasValue)
                 {

@@ -1,4 +1,5 @@
 ﻿using System;
+using WebHome.Infrastructure.Auditing;
 using System.Collections.Generic;
 using System.Data.Linq;
 using System.Drawing;
@@ -64,6 +65,7 @@ namespace WebHome.Controllers
                 var profile = UserProfileFactory.CreateInstance(userManager, viewModel.PID!, viewModel.Password!);
                 if (profile == null)
                 {
+                    AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, viewModel.PID, "帳號密碼(兩步驟驗證)", "帳號或密碼錯誤");
                     ModelState.AddModelError("PID", "login failed !!");
                     return View("~/Views/Account/CbsLogin.cshtml");
                 }
@@ -123,6 +125,7 @@ namespace WebHome.Controllers
             var item = models.GetTable<UserProfile>().Where(u => u.UID == viewModel.UID).FirstOrDefault();
             if (item == null)
             {
+                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, null, "兩步驟驗證", $"查無使用者 UID={viewModel.UID}");
                 ModelState.AddModelError("CodeDigit", "login failed !!");
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }
@@ -131,6 +134,7 @@ namespace WebHome.Controllers
             TwoFactorAuthenticator TwoFacAuth = new TwoFactorAuthenticator();
             if (!TwoFacAuth.ValidateTwoFactorPIN(Encoding.Default.GetBytes(item.UserProfileExtension.TwoFactorKey), viewModel.CodeDigit))
             {
+                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", "驗證碼錯誤");
                 ModelState.AddModelError("CodeDigit", "login failed !!");
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }

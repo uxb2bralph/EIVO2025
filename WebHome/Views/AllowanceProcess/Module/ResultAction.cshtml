@@ -42,6 +42,28 @@
                     <button type="button" class="btn mr-2" name="paperStyle" value="B2B" onclick="uiAllowanceQuery.print('B2B');">營業人交易類型</button>
                     <button type="button" class="btn mr-2" name="paperStyle" value="POS" onclick="uiAllowanceQuery.print('POS');">證明聯類型</button>
                     <input type="button" class="btn mr-2" name="btnPrint" value="Excel下載" onclick="uiAllowanceQuery.download2021();" />
+                    if(_profile != null && _profile.IsSystemAdmin())
+                    {
+                        <input type="button" class="btn mr-2" name="btnExportAllowance" value="匯出折讓資料" onclick="uiAllowanceQuery.exportAllowance();" />
+                        <script>
+                            //比照 匯出發票資料：送出查詢條件(+勾選項目)，背景產生可攜格式檔，回傳下載提示並輪詢
+                            uiAllowanceQuery.exportAllowance = function () {
+                                var $formData = $('#queryArea').find('input,select,textarea').serializeObject();
+                                $formData = $.extend($formData, $('input[name="chkItem"]').serializeObject());
+                                showLoading();
+                                $.postJSON('@(Url.Action("ExportPortableAllowance", "AllowanceProcess"))', $formData, function (data) {
+                                    hideLoading();
+                                    if ($.isPlainObject(data)) {
+                                        if (data.message != undefined) {
+                                            alert(data.message);
+                                        }
+                                    } else {
+                                        $(data).appendTo($('body'));
+                                    }
+                                });
+                            }
+                        </script>
+                    }
                     if (_profile.IsSystemAdmin() || _profile.CurrentUserRole.OrganizationCategory.Company.ReceiptNo == "43460094")
                     {
                         <input type="button" class="btn mr-2" name="btnPrint" value="ERP下載" onclick="uiAllowanceQuery.downloadERP();" />

@@ -29,8 +29,8 @@ namespace ProcessorUnit.Execution
 
         protected override void DoSomething()
         {
-            InquireNoIntervalViewModel viewModel = PersistenceExtensions.Popup<InquireNoIntervalViewModel>(null, ProcessorUnit.Properties.AppSettings.Default.PersistenceModelPath.StoreTargetPath());
-            if (viewModel != null)
+            InquireNoIntervalViewModel? viewModel = PersistenceExtensions.Popup<InquireNoIntervalViewModel>(null!, ProcessorUnit.Properties.AppSettings.Default.PersistenceModelPath?.StoreTargetPath());
+            if (viewModel != null && viewModel.Year.HasValue && viewModel.PeriodNo.HasValue)
             {
                 using (TrackNoIntervalManager manager = new TrackNoIntervalManager(models))
                 {
@@ -41,8 +41,8 @@ namespace ProcessorUnit.Execution
 
                     if (viewModel.SellerID.HasValue)
                     {
-                        manager.ExecuteCommand("exec SettleUnassignedInvoiceNOPeriodically @Year, @PeriodNo, @SellerID", new { Year = viewModel!.Year!.Value, PeriodNo = viewModel!.PeriodNo!.Value, SellerID = viewModel.SellerID });
-                        manager.ExecuteCommand("exec SettlementInvoiceNo @SellerID, @Year, @PeriodNo", new { SellerID = viewModel.SellerID, Year = viewModel.Year.Value, PeriodNo = viewModel.PeriodNo.Value });
+                        manager.ExecuteCommand("exec SettlementInvoiceNo @SellerID, @Year, @PeriodNo", new { SellerID = viewModel.SellerID, Year = viewModel.Year!.Value, PeriodNo = viewModel.PeriodNo!.Value });
+                        manager.SettleUnassignedInvoiceNOPeriodically(viewModel.Year.Value, viewModel.PeriodNo.Value, viewModel.SellerID);
 
                         if (viewModel.BranchRelation == true)
                         {
@@ -51,8 +51,8 @@ namespace ProcessorUnit.Execution
 
                             foreach (var orgItem in items)
                             {
-                                manager.ExecuteCommand("exec SettleUnassignedInvoiceNOPeriodically @Year, @PeriodNo, @SellerID", new { Year = viewModel!.Year!.Value, PeriodNo = viewModel!.PeriodNo!.Value, SellerID = orgItem });
                                 manager.ExecuteCommand("exec SettlementInvoiceNo @SellerID, @Year, @PeriodNo", new { SellerID = orgItem, Year = viewModel.Year.Value, PeriodNo = viewModel.PeriodNo.Value });
+                                manager.SettleUnassignedInvoiceNOPeriodically(viewModel.Year.Value, viewModel.PeriodNo.Value, orgItem);
                             }
                         }
                     }
@@ -60,8 +60,8 @@ namespace ProcessorUnit.Execution
                     {
                         foreach (var orgItem in items)
                         {
-                            manager.ExecuteCommand("exec SettleUnassignedInvoiceNOPeriodically @Year, @PeriodNo, @SellerID", new { Year = viewModel!.Year!.Value, PeriodNo = viewModel!.PeriodNo!.Value, SellerID = orgItem });
                             manager.ExecuteCommand("exec SettlementInvoiceNo @SellerID, @Year, @PeriodNo", new { SellerID = orgItem, Year = viewModel.Year.Value, PeriodNo = viewModel.PeriodNo.Value });
+                            manager.SettleUnassignedInvoiceNOPeriodically(viewModel.Year.Value, viewModel.PeriodNo.Value, orgItem);
                         }
                     }
                 }

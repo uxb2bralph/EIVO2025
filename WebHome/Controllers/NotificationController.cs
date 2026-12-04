@@ -1,4 +1,5 @@
 ﻿using System;
+using WebHome.Infrastructure.Auditing;
 using System.Collections.Generic;
 using System.Data;
 using System.Data.Linq;
@@ -35,6 +36,9 @@ using CommonLib.Core.Utility;
 
 namespace WebHome.Controllers
 {
+    // 系統以 HTTP 呼叫產生通知信內容（PortalExtensionMethods、NotifyIssuedInvoiceUrl 等），非使用者操作；
+    // 觸發通知的使用者操作本身已有稽核紀錄
+    [NoAudit]
     public class NotificationController : SampleController<InvoiceItem>
     {
         public NotificationController(IServiceProvider serviceProvider) : base(serviceProvider)

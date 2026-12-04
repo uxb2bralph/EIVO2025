@@ -17,11 +17,7 @@ namespace InvoiceClient.Helper
         private String _serviceUrl = Settings.Default.InvoiceClient_WS_Invoice_eInvoiceServiceClient;
         public eInvoiceServiceClient()
         {
-            _client = new HttpClient(new HttpClientHandler
-            {
-                SslProtocols = SslProtocols.Tls13
-                | SslProtocols.Tls12
-            })
+            _client = new HttpClient(HttpClientHelper.CreateHandler())
             {
                 Timeout = TimeSpan.FromMilliseconds(Settings.Default.WS_TimeoutInMilliSeconds),
             };

@@ -24,7 +24,7 @@
     _modelState = (ModelStateDictionary)ViewBag.ModelState;
 }
 @{ 
-    await Html.RenderPartialAsync("~/Views/SiteAction/FunctionTitleBar.cshtml", "資料修改");
+    await Html.RenderPartialAsync("~/Views/SiteAction/FunctionTitleBar.cshtml", "匯入資料");
     }
 <div id="queryArea" class="border_gray">
     <!--表格 開始-->
@@ -63,7 +63,8 @@
                 <script>
                     $(function () {
                         var $btn = $('input[name="btnImportInvoice"]');
-                        var $file = $('<input name="theFile" type="file" style="display: none;" />');
+                        //可攜式發票資料檔（匯出發票資料產生）：.gz/.gzip 已壓縮，或 .ndjson 未壓縮
+                        var $file = $('<input name="theFile" type="file" accept=".gz,.gzip,.ndjson" style="display: none;" />');
                         $btn.before($file);
 
                         $btn.click(function () {
@@ -74,7 +75,41 @@
                         $file.on('change', function (event) {
                             clearErrors();
                             $('.tblAction').remove();
-                            uploadFile($file, {}, '@(Url.Action("ImportInvoice","DataExchange"))',
+                            uploadFile($file, {}, '@(Url.Action("ImportPortableInvoice","DataExchange"))',
+                                function (data) {
+                                    $btn.before($file);
+                                    $('#queryArea').after($(data));
+                                },
+                                function () {
+                                    $btn.before($file);
+                                });
+                        });
+                    });
+                </script>
+            </td>
+        </tr>
+        <tr>
+            <th>
+                折讓資料
+            </th>
+            <td class="tdleft">
+                <input type="button" name="btnImportAllowance" value="立即傳送" />
+                <script>
+                    $(function () {
+                        var $btn = $('input[name="btnImportAllowance"]');
+                        //可攜式折讓資料檔：.gz/.gzip 已壓縮，或 .ndjson 未壓縮；原發票須已存在於本系統（請先匯入發票）
+                        var $file = $('<input name="theFile" type="file" accept=".gz,.gzip,.ndjson" style="display: none;" />');
+                        $btn.before($file);
+
+                        $btn.click(function () {
+                            $file.val('');
+                            $file.click();
+                        });
+
+                        $file.on('change', function (event) {
+                            clearErrors();
+                            $('.tblAction').remove();
+                            uploadFile($file, {}, '@(Url.Action("ImportPortableAllowance","DataExchange"))',
                                 function (data) {
                                     $btn.before($file);
                                     $('#queryArea').after($(data));

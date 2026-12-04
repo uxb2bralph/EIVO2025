@@ -20,6 +20,8 @@ using CoreWCF.Configuration;
 using ModelCore.DataEntity;
 using WebHome.Controllers.Filters;
 using WebHome.Infrastructure.BackgroundTasks;
+using WebHome.Infrastructure.Auditing;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Logging;
 using WebHome.Helper;
 using CommonLib.Core.Utility;
@@ -93,8 +95,32 @@ namespace WebHome
                 options.Cookie.IsEssential = true;
             });
 
+            // 使用者操作稽核軌跡：佇列 + 背景批次寫入 dbo.UserActivityLog
+            services.AddAuditTrail();
+
+            // 位於反向代理之後：以 X-Forwarded-For 還原用戶端 IP（稽核紀錄 ClientIP）
+            services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
+                var knownProxies = AppSettings.Default.KnownProxies;
+                if (knownProxies?.Length > 0)
+                {
+                    foreach (var proxy in knownProxies)
+                    {
+                        if (System.Net.IPAddress.TryParse(proxy, out var address))
+                        {
+                            options.KnownProxies.Add(address);
+                        }
+                    }
+                }
+                // 未設定 KnownProxies 時信任任何來源轉送的 X-Forwarded-For（ForwardLimit 預設 1，只取最後一個代理加上的位址）
+            });
+
             services.AddMvc(config =>
             {
+                config.Filters.Add<AuditActionFilter>();
                 config.Filters.Add(new SampleResultFilter());
                 config.Filters.Add(new ExceptionFilter());
             }).ConfigureApiBehaviorOptions(options =>
@@ -154,6 +180,9 @@ namespace WebHome
             // 背景工作佇列 + IHostedService，取代 View/Controller 內的 ProcessRequest.Run
             services.AddBackgroundTaskQueue();
 
+            // 發票 / 折讓跨實例匯出匯入（IPortableDataServiceFactory；DbContext 由呼叫端自建）
+            ModelCore.Portable.PortableServiceCollectionExtensions.AddPortableDataServices(services);
+
             services.AddSingleton<IActionContextAccessor, ActionContextAccessor>();
             services.AddHttpClient();
 
@@ -176,6 +205,9 @@ namespace WebHome
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
         public void Configure(IApplicationBuilder app, IWebHostEnvironment env, ILoggerFactory loggerFactory)
         {
+            // 須在其他 middleware 之前，後續取得的 RemoteIpAddress 才是用戶端 IP
+            app.UseForwardedHeaders();
+
             if (env.IsDevelopment())
             {
                 // Enable Swagger middleware
@@ -269,6 +301,9 @@ namespace WebHome
 
             // expose root IServiceProvider so non-DI-aware static helpers can resolve services when necessary
             ServiceProvider = app.ApplicationServices;
+
+            // 資料異動前後值稽核（dbo.EntityChangeLog）
+            EntityChangeAuditSink.Enable(app.ApplicationServices, AppSettings.Default.AuditEntityTypes, AppSettings.Default.AuditEntityBatchLimit);
 
             eInvoiceService.StartUp(); // 初始化eInvoiceService相關設定
         }

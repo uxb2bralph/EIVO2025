@@ -143,11 +143,36 @@ namespace InvoiceClient.Properties
         public int WatcherProcessDelayInSeconds { get; set; } = 5;
         public string WelfareInfoFolder { get; set; } = "SWA";
         public int WS_TimeoutInMilliSeconds { get; set; } = 300000;
+        /// <summary>
+        /// 是否信任所有伺服器 SSL 憑證(不驗證憑證鏈、名稱、有效期)。
+        /// 僅在伺服端使用內部 CA／自簽憑證或測試環境時才開啟；正式環境請維持 false。
+        /// </summary>
+        public bool TrustAllServerCertificates { get; set; } = false;
         public string ZipInvoice { get; set; } = "ZipInvoice";
         public string InvoiceClient_WS_Invoice_eInvoiceServiceClient { get; set; } = "http://localhost:5000/api/InvoiceService";
         public LocalSettings? TurnkeyCSVSettings { get; set; }
         public LocalSettings? TurnkeyExchangeCSVSettings { get; set; }
         public AllowancePDFGeneratorSettings? AllowancePDFGeneratorSettings { get; set; }
+        /// <summary>
+        /// SftpResourceInspector 的 SFTP 下載來源，可設定多組。
+        /// </summary>
+        public SftpResourceSettings[]? SftpResources { get; set; }
+    }
+
+    public class SftpResourceSettings
+    {
+        /// <summary>主機，可帶連接埠，如 sftp.example.com:2222；未指定時為 22。</summary>
+        public string Host { get; set; } = null!;
+        public string User { get; set; } = null!;
+        /// <summary>KeyAuth == false：登入密碼；KeyAuth == true：私鑰檔路徑，空白則使用 %USERPROFILE%\.ssh\id_ed25519|id_ecdsa|id_rsa。</summary>
+        public string? Password { get; set; }
+        /// <summary>遠端目錄；空白為登入帳號的預設目錄。</summary>
+        public string? RemotePath { get; set; }
+        /// <summary>本地目的目錄。</summary>
+        public string LocalPath { get; set; } = null!;
+        public bool KeyAuth { get; set; } = false;
+        /// <summary>暫停此來源而不需刪除設定。</summary>
+        public bool Disabled { get; set; } = false;
     }
 
     public class AllowancePDFGeneratorSettings

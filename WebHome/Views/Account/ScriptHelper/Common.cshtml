@@ -140,6 +140,23 @@
             });
         };
 
+        window.uiAccountQuery.sendTwoFactorSettings = function (keyID) {
+            if (!confirm('確認重送 Google 驗證設定至此帳號信箱?')) {
+                return;
+            }
+            showLoading();
+            $.postJSON('@Html.Raw(Url.Action("NotifyTwoFactorSettings", "Notification"))', { 'KeyID': keyID }, function (data) {
+                hideLoading();
+                if ($.isPlainObject(data)) {
+                    alertModal(data.message);
+                } else {
+                    var $data = $(data);
+                    $('body').append($data);
+                    $data.remove();
+                }
+            });
+        };
+
         window.uiAccountQuery.activate = function (value) {
             if (confirm('確認啟用此帳號?')) {
                 var event = event || window.event;

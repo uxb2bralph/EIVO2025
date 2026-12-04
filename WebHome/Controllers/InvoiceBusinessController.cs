@@ -269,8 +269,10 @@ namespace WebHome.Controllers
                 //    models.SubmitChanges();
                 //}
 
-                // 4. 原發票號結尾加星號，標記為已被取代
+                // 4. 原發票號結尾加星號，標記為已被取代；
+                //    同步設定 Revoked 供查詢／報表以可索引條件排除（見 Migrate.InvoiceItem.Revoked.sql）
                 original.No = original.No + "*";
+                original.Revoked = true;
                 models.SubmitChanges();
 
                 tran.Commit();

@@ -256,11 +256,17 @@ namespace TaskCenter.Core.Services
         private static Dictionary<(int, int, int), int> ToDictionary(IEnumerable<MonthlyCount> items)
             => items.ToDictionary(c => (c.SellerId, c.Year, c.Month), c => c.Count);
 
-        /// <summary>發票筆數（對應舊版 GetInvoice）。</summary>
+        /// <summary>
+        /// 發票筆數（對應舊版 GetInvoice）。
+        /// 註：排除 Revoked（註銷重開後被取代的原發票）。
+        /// 此為與舊版行為的差異——舊版會同時計入原發票與重開後的新發票，
+        /// 本報表的「發票筆數」同時是計費依據（ChargeAmount），請確認計費規則是否一致。
+        /// </summary>
         private static async Task<Dictionary<(int, int, int), int>> CountInvoicesAsync(
             GenericDbContext<ApplicationDbContext> models, IQueryable<int> sellerIds, DateTime dateFrom, DateTime dateTo)
         {
             var items = await models.GetTable<InvoiceItem>()
+                .Where(i => i.Revoked == null)
                 .Where(i => i.SellerID.HasValue && sellerIds.Contains(i.SellerID.Value))
                 .Where(i => i.InvoiceDate >= dateFrom && i.InvoiceDate < dateTo)
                 .GroupBy(i => new { SellerId = i.SellerID!.Value, i.InvoiceDate!.Value.Year, i.InvoiceDate!.Value.Month })
@@ -282,6 +288,7 @@ namespace TaskCenter.Core.Services
         {
             var items = await models.GetTable<InvoiceCancellation>()
                 .Join(models.GetTable<InvoiceItem>()
+                        .Where(i => i.Revoked == null)
                         .Where(i => i.SellerID.HasValue && sellerIds.Contains(i.SellerID.Value))
                         .Where(i => i.InvoiceDate >= dateFrom && i.InvoiceDate < dateTo),
                     c => c.InvoiceID, i => i.InvoiceID, (c, i) => i)

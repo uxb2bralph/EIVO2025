@@ -1,4 +1,5 @@
 ﻿using ClosedXML.Excel;
+using WebHome.Infrastructure.Auditing;
 using CommonLib.Core.Utility;
 using CommonLib.Utility;
 using Microsoft.AspNetCore.Http;
@@ -32,6 +33,8 @@ using WebHome.Models.ViewModel;
 
 namespace WebHome.Controllers
 {
+    // POS 設備介接，非 Web UI 操作
+    [NoAudit]
     public class POSDeviceController : SampleController<InvoiceItem>
     {
         public POSDeviceController(IServiceProvider serviceProvider) : base(serviceProvider)

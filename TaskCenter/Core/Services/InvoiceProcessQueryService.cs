@@ -282,9 +282,13 @@ namespace TaskCenter.Core.Services
         // ── 匯出：發票資料明細 Excel ────────────────────────────────
         // 欄位沿用舊版 CreateXlsx2021 之 admin / 非 admin 投影（穩定且完整規格）。
 
-        public async Task<DataTable> BuildXlsxTableAsync(InvoiceProcessQueryDto dto, int uid, bool isAdmin)
+        public async Task<DataSet> BuildXlsxDataSetAsync(InvoiceProcessQueryDto dto, int uid, bool isAdmin)
         {
+            var ds = new DataSet();
             var table = new DataTable("發票資料明細");
+            ds.Tables.Add(table);
+            var itemTable = CreateProductItemTable();
+            ds.Tables.Add(itemTable);
             string[] adminOnly = { "連絡人名稱", "連絡人地址", "買受人EMail" };
             string[] columns =
             {
@@ -299,7 +303,7 @@ namespace TaskCenter.Core.Services
             }
 
             var query = BuildFilteredQuery(dto, uid, out _);
-            if (query == null) return table;
+            if (query == null) return ds;
 
             var rows = await ApplySort(query, dto.SortName, dto.SortType)
                 .Select(i => new
@@ -362,7 +366,82 @@ namespace TaskCenter.Core.Services
                 table.Rows.Add(row);
             }
 
+            await FillProductItemRowsAsync(itemTable, query);
+
+            return ds;
+        }
+
+        // ── 匯出：發票品項明細（同一份查詢結果的所有品項列）─────────
+
+        private static DataTable CreateProductItemTable()
+        {
+            var table = new DataTable("發票品項明細");
+            string[] columns =
+            {
+                "發票號碼","發票日期","發票開立人","開立人統編","買受人名稱","買受人統編",
+                "項次","品名","規格","數量","單位","單價","金額","稅別","商品編號","關聯號碼","備註",
+            };
+            foreach (var c in columns)
+            {
+                table.Columns.Add(c);
+            }
             return table;
+        }
+
+        /// <summary>
+        /// 以 SelectMany 在 SQL 端展開 InvoiceProduct → InvoiceProductItem，
+        /// 避免逐筆以導覽屬性載入品項造成 N+1。
+        /// </summary>
+        private static async Task FillProductItemRowsAsync(DataTable table, IQueryable<InvoiceItem> query)
+        {
+            var lines = await query
+                .SelectMany(i => i.Product, (i, p) => new { i, p })
+                .SelectMany(x => x.p.InvoiceProductItem, (x, d) => new
+                {
+                    x.i.TrackCode,
+                    InvoiceNo = x.i.No,
+                    x.i.InvoiceDate,
+                    SellerName = x.i.InvoiceSeller!.CustomerName,
+                    SellerReceiptNo = x.i.InvoiceSeller!.ReceiptNo,
+                    BuyerName = x.i.InvoiceBuyer!.CustomerName,
+                    BuyerReceiptNo = x.i.InvoiceBuyer!.ReceiptNo,
+                    x.p.Brief,
+                    Seq = d.No,
+                    d.Spec,
+                    d.Piece,
+                    d.PieceUnit,
+                    d.UnitCost,
+                    d.CostAmount,
+                    d.TaxType,
+                    d.ItemNo,
+                    d.RelateNumber,
+                    d.Remark,
+                })
+                .OrderBy(x => x.TrackCode).ThenBy(x => x.InvoiceNo).ThenBy(x => x.Seq)
+                .ToListAsync();
+
+            foreach (var d in lines)
+            {
+                var row = table.NewRow();
+                row["發票號碼"] = $"{d.TrackCode}{d.InvoiceNo}";
+                row["發票日期"] = d.InvoiceDate?.ToString("yyyy/MM/dd") ?? "";
+                row["發票開立人"] = d.SellerName ?? "";
+                row["開立人統編"] = d.SellerReceiptNo ?? "";
+                row["買受人名稱"] = d.BuyerName ?? "";
+                row["買受人統編"] = "0000000000".Equals(d.BuyerReceiptNo) ? "" : (d.BuyerReceiptNo ?? "");
+                row["項次"] = d.Seq?.ToString() ?? "";
+                row["品名"] = d.Brief ?? "";
+                row["規格"] = d.Spec ?? "";
+                row["數量"] = d.Piece?.ToString() ?? "";
+                row["單位"] = d.PieceUnit ?? "";
+                row["單價"] = d.UnitCost?.ToString() ?? "";
+                row["金額"] = d.CostAmount?.ToString() ?? "";
+                row["稅別"] = TaxTypeLabel(d.TaxType) ?? "";
+                row["商品編號"] = d.ItemNo ?? "";
+                row["關聯號碼"] = d.RelateNumber ?? "";
+                row["備註"] = d.Remark ?? "";
+                table.Rows.Add(row);
+            }
         }
 
         // ── 匯出：買受人資料 Excel（6 欄）────────────────────────────

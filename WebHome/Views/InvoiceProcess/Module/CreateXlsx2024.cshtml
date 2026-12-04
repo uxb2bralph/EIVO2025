@@ -142,6 +142,76 @@
                             table.Columns.RemoveAt(3);
                         }
 
+                        //第二個資料表：本次下載清單中所有發票的品項明細。
+                        //以 SelectMany 投影在 SQL 端展開品項，避免逐筆 lazy loading 造成 N+1。
+                        DataTable itemTable = new DataTable("發票品項明細");
+                        ds.Tables.Add(itemTable);
+                        itemTable.Columns.Add("發票號碼", typeof(String));
+                        itemTable.Columns.Add("發票日期", typeof(String));
+                        itemTable.Columns.Add("發票開立人", typeof(String));
+                        itemTable.Columns.Add("開立人統編", typeof(String));
+                        itemTable.Columns.Add("買受人名稱", typeof(String));
+                        itemTable.Columns.Add("買受人統編", typeof(String));
+                        itemTable.Columns.Add("項次", typeof(short));
+                        itemTable.Columns.Add("品名", typeof(String));
+                        itemTable.Columns.Add("規格", typeof(String));
+                        itemTable.Columns.Add("數量", typeof(decimal));
+                        itemTable.Columns.Add("單位", typeof(String));
+                        itemTable.Columns.Add("單價", typeof(decimal));
+                        itemTable.Columns.Add("金額", typeof(decimal));
+                        itemTable.Columns.Add("稅別", typeof(String));
+                        itemTable.Columns.Add("商品編號", typeof(String));
+                        itemTable.Columns.Add("關聯號碼", typeof(String));
+                        itemTable.Columns.Add("備註", typeof(String));
+
+                        foreach (var d in db.Items
+                            .SelectMany(i => i.Product, (i, p) => new { i, p })
+                            .SelectMany(x => x.p.InvoiceProductItem, (x, d) => new
+                            {
+                                x.i.TrackCode,
+                                InvoiceNo = x.i.No,
+                                x.i.InvoiceDate,
+                                SellerName = x.i.InvoiceSeller!.CustomerName,
+                                SellerReceiptNo = x.i.InvoiceSeller!.ReceiptNo,
+                                BuyerName = x.i.InvoiceBuyer!.CustomerName,
+                                BuyerReceiptNo = x.i.InvoiceBuyer!.ReceiptNo,
+                                x.p.Brief,
+                                Seq = d.No,
+                                d.Spec,
+                                d.Piece,
+                                d.PieceUnit,
+                                d.UnitCost,
+                                d.CostAmount,
+                                d.TaxType,
+                                d.ItemNo,
+                                d.RelateNumber,
+                                d.Remark,
+                            })
+                            .OrderBy(d => d.TrackCode).ThenBy(d => d.InvoiceNo).ThenBy(d => d.Seq)
+                            .ToList())
+                        {
+                            DataRow r = itemTable.NewRow();
+                            r["發票號碼"] = d.TrackCode + d.InvoiceNo;
+                            r["發票日期"] = $"{d.InvoiceDate:yyyy/MM/dd}";
+                            r["發票開立人"] = d.SellerName;
+                            r["開立人統編"] = d.SellerReceiptNo;
+                            r["買受人名稱"] = d.BuyerName;
+                            r["買受人統編"] = "0000000000".Equals(d.BuyerReceiptNo) ? "" : d.BuyerReceiptNo;
+                            r["項次"] = (Object?)d.Seq ?? DBNull.Value;
+                            r["品名"] = d.Brief;
+                            r["規格"] = d.Spec;
+                            r["數量"] = (Object?)d.Piece ?? DBNull.Value;
+                            r["單位"] = d.PieceUnit;
+                            r["單價"] = (Object?)d.UnitCost ?? DBNull.Value;
+                            r["金額"] = (Object?)d.CostAmount ?? DBNull.Value;
+                            r["稅別"] = d.TaxType.HasValue ? $"{(Naming.TaxTypeDefinition?)d.TaxType}" : null;
+                            r["商品編號"] = d.ItemNo;
+                            r["關聯號碼"] = d.RelateNumber;
+                            r["備註"] = d.Remark;
+
+                            itemTable.Rows.Add(r);
+                        }
+
                         using (XLWorkbook xls = ds.ConvertToExcel())
                         {
                             xls.SaveAs(resultFile);

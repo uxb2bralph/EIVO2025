@@ -47,8 +47,8 @@
             TotalAmount = _model.Sum(i => i.InvoiceAmountType!.SalesAmount),
             ProcessType = Naming.InvoiceProcessType.G0401,
             No = Enumerable.Range(1, prodItem.Length).Select(n => (short?)n).ToArray(),
-            OriginalInvoiceDate = _model.Select(p => p.InvoiceDate).ToArray(),
-            OriginalInvoiceNo = _model.Select(p => p.InvoiceNo()).ToArray(),
+            OriginalInvoiceDate = products.Select(p => p.Invoice.FirstOrDefault()?.InvoiceDate).ToArray(),  //_model.Select(p => p.InvoiceDate).ToArray(),
+            OriginalInvoiceNo = products.Select(p => p.Invoice.FirstOrDefault()?.InvoiceNo()).ToArray(),    //_model.Select(p => p.InvoiceNo()).ToArray(),
             OriginalDescription = products.Select(p => p.Brief).ToArray(),
             OriginalSequenceNo = prodItem.Select(p => p.No).ToArray(),
             Piece = prodItem.Select(p => p.Piece).ToArray(),
@@ -56,7 +56,7 @@
             UnitCost = prodItem.Select(p => p.UnitCost).ToArray(),
             Amount = prodItem.Select(p => p.CostAmount).ToArray(),
             Tax = prodItem.Select(p => (decimal?)Math.Round((p.CostAmount * 0.05m) ?? 0)).ToArray(),
-            TaxType = _model.Select(p => (Naming.TaxTypeDefinition?)p.InvoiceAmountType!.TaxType).ToArray(),
+            TaxType = products.Select(p => (Naming.TaxTypeDefinition?)p.Invoice.FirstOrDefault()?.InvoiceAmountType!.TaxType).ToArray(),  //_model.Select(p => (Naming.TaxTypeDefinition?)p.InvoiceAmountType!.TaxType).ToArray(),
         };
     }
 }

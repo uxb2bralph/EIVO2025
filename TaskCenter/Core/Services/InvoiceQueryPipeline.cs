@@ -25,7 +25,11 @@ namespace TaskCenter.Core.Services
             return new UserProfileManager(models).GetUserProfile(uid);
         }
 
-        /// <summary>依角色範圍 + 查詢條件建立過濾後（未排序）之 IQueryable。</summary>
+        /// <summary>
+        /// 依角色範圍 + 查詢條件建立過濾後（未排序）之 IQueryable。
+        /// 「註銷重開」後被取代的原發票（InvoiceItem.Revoked）由 BuildInvoiceQuery 內的
+        /// InquireEffectiveInvoice → QueryEffective 統一排除，查詢與各報表匯出皆一致。
+        /// </summary>
         public static IQueryable<InvoiceItem> BuildQuery(
             GenericDbContext<ApplicationDbContext> models, InvoiceProcessQueryDto dto, UserProfileWrapper profile)
         {
@@ -56,6 +60,8 @@ namespace TaskCenter.Core.Services
                 CarrierType = dto.CarrierType.GetEfficientString(),
                 CarrierNo = dto.CarrierNo.GetEfficientString(),
                 IsNoticed = dto.IsNoticed,
+                // 查詢與報表一律排除註銷重開後被取代的原發票（號碼結尾帶 '*'）
+                IncludeRevoked = false,
             };
 
             if (!string.IsNullOrEmpty(dto.SellerKey))
