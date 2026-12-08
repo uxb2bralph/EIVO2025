@@ -4,6 +4,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!--
+      SDK 11+ unconditionally enables the Blazor hot-reload browser tools asset for all web projects.
+      This project is an API + Vue SPA (no Blazor); disabling EnableHotReloadInRuntimeConfigDevFile
+      prevents the JS module from being generated and avoids the missing-endpoint build error in
+      Microsoft.NET.Sdk.StaticWebAssets.JSModules.targets. Same fix as WebHome.csproj.
+    -->
+    <EnableHotReloadInRuntimeConfigDevFile>false</EnableHotReloadInRuntimeConfigDevFile>
   </PropertyGroup>
 
   <ItemGroup>
