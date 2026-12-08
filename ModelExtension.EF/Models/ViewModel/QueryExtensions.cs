@@ -347,12 +347,12 @@ namespace ModelCore.Models.ViewModel
             viewModel ??= new InquireInvoiceViewModel { };
             // InvoiceItem 對應的 CDS_Document 一律為 E_Invoice，不需再 JOIN CDS_Document 篩選 DocType
 
-            // 「註銷重開」後被取代的原發票（No 結尾加 '*'）預設不納入查詢結果。
-            // 以 Revoked IS NULL 過濾而非 No LIKE N'%*'，條件為 sargable，
-            // 可命中 filtered index IX_InvoiceItem_SellerID_InvoiceDate_Valid。
+            // 「註銷重開」後被取代的原發票：No 結尾加 '*'，待 Turnkey 回覆 F0701 成功後
+            // 以 ArchiveInvoice 封存並自 DB 刪除（CommitToClearInvoice）。
+            // 刪除前的過渡期間預設不納入查詢結果（殘餘條件，於 SellerID/日期篩選後才比對）。
             if (viewModel.IncludeRevoked != true)
             {
-                items = items.Where(i => i.Revoked == null);
+                items = items.Where(i => i.No == null || !i.No.EndsWith("*"));
             }
 
             if (viewModel.Cancelled.HasValue)

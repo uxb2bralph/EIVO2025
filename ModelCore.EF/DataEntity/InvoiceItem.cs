@@ -127,15 +127,6 @@ public partial class InvoiceItem
 
     public int? TrackID { get; set; }
 
-    /// <summary>
-    /// 註銷重開註記
-    /// 發票經「註銷重開」後，原發票之 No 會加註 '*' 以釋出原號碼，
-    /// 此欄位同步標記為 true，供查詢／報表以 sargable 條件排除被註銷的發票。
-    /// 有效發票一律為 null（非 false）：欄位以可為 NULL、無預設值新增，
-    /// 在 Standard 版上屬 metadata-only，不需改寫整表；查詢請用 Revoked == null 判斷有效發票。
-    /// </summary>
-    public bool? Revoked { get; set; }
-
     public virtual AuthorizeToVoid? AuthorizeToVoid { get; set; }
 
     public virtual ICollection<DocumentPostLog> DocumentPostLog { get; set; } = new List<DocumentPostLog>();

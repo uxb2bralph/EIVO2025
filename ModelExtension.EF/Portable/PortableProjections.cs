@@ -34,7 +34,6 @@ namespace ModelCore.Portable
             BondedAreaConfirm = i.BondedAreaConfirm,
             PrintMark = i.PrintMark,
             ProcessType = i.ProcessType,
-            Revoked = i.Revoked,
 
             Seller = i.Seller == null ? null : new PortableOrganizationRef
             {

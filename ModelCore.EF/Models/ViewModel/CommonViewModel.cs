@@ -91,7 +91,7 @@ namespace ModelCore.Models.ViewModel
         public bool? Allow { get; set; }
 
         /// <summary>
-        /// 是否納入「註銷重開」後被取代的原發票（InvoiceItem.Revoked = true，號碼結尾帶 '*'；有效發票為 null）。
+        /// 是否納入「註銷重開」後被取代、尚未封存刪除的原發票（號碼結尾帶 '*'）。
         /// 預設 false，查詢與報表一律排除；僅稽核、補印原號、作廢查詢等場景才需設為 true。
         /// </summary>
         [JsonIgnore]

@@ -1328,12 +1328,16 @@ namespace WebHome.Controllers
             // 先實體化：迴圈內有 lazy loading 與 SubmitChanges，不可與開啟中的 DataReader 共用連線
             foreach (var item in items.ToList())
             {
+                VoidInvoiceRequest? request = null;
+
                 lock(typeof(InvoiceProcessController))
                 {
-                    models!.ProcessVoidInvoiceRequest(mode, viewModel, item);
+                    request = models!.ProcessVoidInvoiceRequest(mode, viewModel, item);
                 }
 
+                models!.ArchiveInvoice(item.InvoiceID);
                 item.CreateF0701().Save(System.IO.Path.Combine(ModelExtension.Properties.AppSettings.Default.F0701Outbound, "F0701_" + item.TrackCode + item.No + ".xml"));
+                models!.CommitVoidInvoiceRequest(request);
             }
         }
 

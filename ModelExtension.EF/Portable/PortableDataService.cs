@@ -510,7 +510,6 @@ namespace ModelCore.Portable
                 BondedAreaConfirm = d.BondedAreaConfirm,
                 PrintMark = d.PrintMark,
                 ProcessType = d.ProcessType,
-                Revoked = d.Revoked,
                 SellerID = r.Organization(d.Seller),
                 DonationID = r.Organization(d.Donation),
                 TrackID = r.Track(d.Track),

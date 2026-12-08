@@ -406,7 +406,6 @@ namespace ModelCore.InvoiceManagement.InvoiceProcess
             {
                 var invoiceItem = item.Doc.InvoiceItem;
                 var requestItem = models.ProcessVoidInvoiceRequest(Naming.VoidActionMode.確認接收退回, null, invoiceItem);
-                models.CommitToVoidInvoice(requestItem!);
                 FinishStep(item);
             }
         }

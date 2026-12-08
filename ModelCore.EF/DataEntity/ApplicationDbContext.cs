@@ -1499,9 +1499,6 @@ public partial class ApplicationDbContext : DbContext
 
             entity.HasIndex(e => new { e.No, e.TrackCode, e.TrackID }, "IX_InvoiceItem_TrackCodeNo").IsUnique();
 
-            entity.HasIndex(e => new { e.SellerID, e.InvoiceDate }, "IX_InvoiceItem_SellerID_InvoiceDate_Valid")
-                .HasFilter("([Revoked] IS NULL)");
-
             entity.Property(e => e.InvoiceID)
                 .ValueGeneratedNever()
                 .HasComment("Primary Key");
@@ -1542,9 +1539,6 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.RelateNumber)
                 .HasMaxLength(20)
                 .HasComment("相關號碼");
-            // NULL = 有效發票、1 = 已註銷；DB 端無 DEFAULT（見 Migrate.InvoiceItem.Revoked.sql）。
-            entity.Property(e => e.Revoked)
-                .HasComment("註銷重開註記；原發票號碼加註 '*' 時同步設為 1");
             entity.Property(e => e.Remark)
                 .HasMaxLength(2048)
                 .HasComment("總備註");

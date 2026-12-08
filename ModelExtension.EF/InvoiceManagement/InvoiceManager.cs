@@ -2,6 +2,7 @@
 using CommonLib.Core.DataWork;
 using CommonLib.Utility;
 using DocumentFormat.OpenXml.Spreadsheet;
+using Microsoft.EntityFrameworkCore.Storage;
 using ModelCore.DataEntity;
 using ModelCore.Helper;
 using ModelCore.InvoiceManagement.ErrorHandle;
@@ -170,6 +171,11 @@ namespace ModelCore.InvoiceManagement
 
                 for (int idx = 0; idx < item.Invoice.Length; idx++)
                 {
+                    // 每張發票的「開立新發票 → 轉移訂單編號 → 註銷原發票」須同進退；
+                    // 呼叫端已開交易(如 WebHome ReviseInvoice)時沿用，否則於此逐張開立交易。
+                    IDbContextTransaction? tran = this.DataContext.Database.CurrentTransaction == null
+                        ? this.EnterTransaction()
+                        : null;
                     try
                     {
                         var invItem = item.Invoice[idx];
@@ -177,6 +183,7 @@ namespace ModelCore.InvoiceManagement
                         Exception? ex;
                         if ((ex = validator.Validate(invItem)) != null)
                         {
+                            tran?.Rollback();
                             result.Add(idx, ex);
                             continue;
 
@@ -196,25 +203,43 @@ namespace ModelCore.InvoiceManagement
                         this.GetTable<InvoiceItem>().Add(newItem);
                         this.SubmitInvoiceChanges(() => validator.RollbackAutoTrackNo(newItem));
 
+                        // 1-1. 訂單編號(DataNumber)轉移：原發票仍佔用該編號時，驗證器不會為新發票建立 InvoicePurchaseOrder，
+                        //      故將原發票的訂單編號移轉至新發票。PK 為 InvoiceID 且 (OrderNo, SellerID) 有唯一索引，
+                        //      須先刪除原紀錄並送出，再以新 InvoiceID 重建。
+                        if (newItem.InvoicePurchaseOrder == null)
+                        {
+                            TransferPurchaseOrder(original, newItem);
+                        }
+
                         // 2. 作廢原發票：ProcessVoidInvoiceRequest + 產出 F0701 至 F0701Outbound
                         ModelExtension.Properties.AppSettings.Default.F0701Outbound.CheckStoredPath();
-                        this.ProcessVoidInvoiceRequest(Naming.VoidActionMode.註銷重開, null, original);
+                        this.ProcessVoidInvoiceRequest(Naming.VoidActionMode.註銷作廢, null, original);
                         original.CreateF0701().Save(System.IO.Path.Combine(
                             ModelExtension.Properties.AppSettings.Default.F0701Outbound,
                             "F0701_" + original.TrackCode + original.No + ".xml"));
 
                         // 原發票號結尾加星號，標記為已被取代；
-                        // 同步設定 Revoked 供查詢／報表以可索引條件排除（見 Migrate.InvoiceItem.Revoked.sql）
+                        // 待 Turnkey 回覆 F0701 成功後以 ArchiveInvoice 封存並自 DB 刪除（CommitToClearInvoice）
                         original.No = original.No + "*";
-                        original.Revoked = true;
                         this.SubmitChanges();
 
+                        tran?.Commit();
                         eventItems.Add(newItem);
                     }
                     catch (Exception ex)
                     {
                         Logger.Error(ex);
+                        if (tran != null)
+                        {
+                            tran.Rollback();
+                            // 交易已還原，清除 context 內尚未/已送出的變更，避免帶入下一張發票的 SubmitChanges
+                            this.DataContext.DiscardPendingChanges();
+                        }
                         result.Add(idx, ex);
+                    }
+                    finally
+                    {
+                        tran?.Dispose();
                     }
                 }
 
@@ -227,6 +252,38 @@ namespace ModelCore.InvoiceManagement
 
             }
             return result;
+        }
+
+        /// <summary>
+        /// 將原發票的訂單編號(<see cref="InvoicePurchaseOrder"/>)移轉至修訂後的新發票。
+        /// 須於新發票已取得 InvoiceID 後、同一交易內呼叫。
+        /// </summary>
+        protected void TransferPurchaseOrder(InvoiceItem original, InvoiceItem newItem)
+        {
+            var po = this.GetTable<InvoicePurchaseOrder>()
+                .Where(p => p.InvoiceID == original.InvoiceID)
+                .FirstOrDefault();
+
+            if (po == null)
+            {
+                return;
+            }
+
+            var transferred = new InvoicePurchaseOrder
+            {
+                InvoiceID = newItem.InvoiceID,
+                OrderNo = po.OrderNo,
+                PurchaseDate = po.PurchaseDate,
+                SellerID = po.SellerID,
+                UploadID = po.UploadID,
+            };
+
+            // 先刪除原紀錄並送出，避免與 IX_InvoicePurchaseOrder_OrderNo_SellerID 唯一索引衝突
+            this.GetTable<InvoicePurchaseOrder>().Remove(po);
+            this.SubmitChanges();
+
+            this.GetTable<InvoicePurchaseOrder>().Add(transferred);
+            this.SubmitChanges();
         }
 
         private void checkPrintMarkAndCarrier(InvoiceItem item, InvoiceRootInvoice invItem, Organization seller)

@@ -9,7 +9,7 @@ namespace ModelCore.Helper
 {
     public static class InvoiceProcessExtensions
     {
-        public static VoidInvoiceRequest? ProcessVoidInvoiceRequest(this GenericDbContext<ApplicationDbContext> models, Naming.VoidActionMode? mode, ReviseInvoiceViewModel? viewModel, InvoiceItem item)
+        public static VoidInvoiceRequest ProcessVoidInvoiceRequest(this GenericDbContext<ApplicationDbContext> models, Naming.VoidActionMode? mode, ReviseInvoiceViewModel? viewModel, InvoiceItem item)
         {
             var request = item.CDS_Document.VoidInvoiceRequest;
             if (request == null)
@@ -24,6 +24,7 @@ namespace ModelCore.Helper
             request.VoidDate = DateTime.Now;
             request.Reason = mode.HasValue ? $"{mode}" : "註銷重開";
             request.RequestType = (int?)mode;
+            request.InvoiceContent = item!.GetJsonString();
             request.CommitDate = null;
             if (viewModel?.ReviseContent != null)
                 request.ReviseContent = viewModel?.ReviseContent?.JsonStringify();

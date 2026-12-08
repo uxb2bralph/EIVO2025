@@ -236,7 +236,7 @@ namespace WebHome.Controllers
             try
             {
                 // 1. 建立新發票（沿用原號），取得新的 InvoiceID
-                InvoiceItem newItem = validator.InvoiceItem;
+                InvoiceItem newItem = validator.InvoiceItem!;
                 newItem.CDS_Document.ProcessType = (int?)viewModel.InvoiceProcessType;
                 if (original.Track != null)
                 {
@@ -246,7 +246,8 @@ namespace WebHome.Controllers
                 }
 
                 models!.GetTable<InvoiceItem>().Add(newItem);
-                newItem.CDS_Document.PushStepQueueOnSubmit(models, Naming.InvoiceStepDefinition.已開立, Naming.InvoiceProcessType.F0401);
+                // 移至 TurnkeyLogFeedback 確認 F0701 已完成後再送出 F0401，避免 F0701 與 F0401 交錯
+                //newItem.CDS_Document.PushStepQueueOnSubmit(models, Naming.InvoiceStepDefinition.已開立, Naming.InvoiceProcessType.F0401);
                 models.SubmitInvoiceChanges();
 
                 // 2. 作廢原發票：ProcessVoidInvoiceRequest + 產出 F0701 至 F0701Outbound（於加星號前，確保作廢號碼正確）
@@ -270,9 +271,8 @@ namespace WebHome.Controllers
                 //}
 
                 // 4. 原發票號結尾加星號，標記為已被取代；
-                //    同步設定 Revoked 供查詢／報表以可索引條件排除（見 Migrate.InvoiceItem.Revoked.sql）
+                //    待 Turnkey 回覆 F0701 成功後以 ArchiveInvoice 封存並自 DB 刪除（CommitToClearInvoice）
                 original.No = original.No + "*";
-                original.Revoked = true;
                 models.SubmitChanges();
 
                 tran.Commit();
@@ -287,6 +287,258 @@ namespace WebHome.Controllers
                 CommonLib.Core.Utility.FileLogger.Logger.Error(ex);
                 return Json(new { result = false, message = ex.Message });
             }
+        }
+
+        /// <summary>
+        /// 註銷發票(InquireToVoid)查詢結果「修改發票內容」：回傳編輯發票對話框，欄位沿用線上開立發票(CreateInvoice)。
+        /// </summary>
+        [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
+        public ActionResult ReviseInvoiceDialog([FromJsonOrForm] DocumentQueryViewModel viewModel)
+        {
+            if (viewModel == null || !ModelState.IsValid)
+            {
+                return Json(new { result = false, message = ModelState.ErrorMessage() });
+            }
+
+            int? invoiceID = viewModel.DocID;
+            if (!String.IsNullOrEmpty(viewModel.KeyID))
+            {
+                try
+                {
+                    invoiceID = viewModel.DecryptKeyValue();
+                }
+                catch
+                {
+                    return Json(new { result = false, message = "發票資料錯誤!!" });
+                }
+            }
+
+            var item = models!.GetTable<InvoiceItem>().Where(i => i.InvoiceID == invoiceID).FirstOrDefault();
+            String? error = CheckRevisable(item);
+            if (error != null)
+            {
+                return Json(new { result = false, message = error });
+            }
+
+            InvoiceViewModel editModel = BuildInvoiceViewModel(item!);
+            editModel.KeyID = item!.InvoiceID.EncryptKey();
+            editModel.Remark = item.Remark;
+
+            ViewBag.ViewModel = editModel;
+            return View("~/Views/InvoiceBusiness/Module/ReviseInvoiceDialog.cshtml", item);
+        }
+
+        /// <summary>
+        /// 修改發票內容並註銷原發票：以原發票號碼重開一張新發票(F0401)，原發票註銷重開並產出 F0701。
+        /// 流程同 TaskCenter <c>InvoiceService/ReviseInvoice</c>：將表單轉為 <see cref="InvoiceRoot"/> 後交由
+        /// <see cref="InvoiceManager.ReviseInvoice"/>（<c>InvoiceRootInvoiceValidatorForRevision</c>）處理。
+        /// </summary>
+        [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
+        public ActionResult ReviseInvoice([FromJsonOrForm] InvoiceViewModel viewModel)
+        {
+            if (viewModel == null || !ModelState.IsValid)
+            {
+                return Json(new { result = false, message = ModelState.ErrorMessage() });
+            }
+
+            if (String.IsNullOrEmpty(viewModel.KeyID))
+            {
+                return Json(new { result = false, message = "發票資料錯誤!!" });
+            }
+
+            int originalID;
+            try
+            {
+                originalID = viewModel.DecryptKeyValue();
+            }
+            catch
+            {
+                return Json(new { result = false, message = "發票資料錯誤!!" });
+            }
+
+            var original = models!.GetTable<InvoiceItem>().Where(i => i.InvoiceID == originalID).FirstOrDefault();
+            String? error = CheckRevisable(original);
+            if (error != null)
+            {
+                return Json(new { result = false, message = error });
+            }
+
+            var seller = models.GetTable<Organization>().Where(o => o.CompanyID == original!.SellerID).FirstOrDefault();
+            if (seller == null)
+            {
+                return Json(new { result = false, message = "發票開立人錯誤!!" });
+            }
+
+            String invoiceNo = original!.TrackCode + original.No;
+            InvoiceRoot root = BuildReviseInvoiceRoot(viewModel, original, seller);
+
+            var tran = models.EnterTransaction();
+            try
+            {
+                // 與 request 共用 DbContext（GenericDbContext(mgr) 不會 Dispose 共用的 context）
+                InvoiceManager manager = new InvoiceManager(models);
+                var failure = manager.ReviseInvoice(root, null);
+
+                if (failure.Count > 0)
+                {
+                    tran.Rollback();
+                    return Json(new { result = false, message = String.Join("\r\n", failure.Values.Select(e => e.Message)) });
+                }
+
+                tran.Commit();
+
+                var newItem = manager.EventItems?.FirstOrDefault();
+                return Json(new
+                {
+                    result = true,
+                    message = $"發票 {invoiceNo} 已修改完成，原發票已註銷!!",
+                    keyID = newItem?.InvoiceID.EncryptKey(),
+                    invoiceNo,
+                });
+            }
+            catch (Exception ex)
+            {
+                tran.Rollback();
+                CommonLib.Core.Utility.FileLogger.Logger.Error(ex);
+                return Json(new { result = false, message = ex.Message });
+            }
+        }
+
+        /// <summary>檢查發票是否存在、具修改權限且尚未作廢/被取代。可修改時回傳 null。</summary>
+        private String? CheckRevisable(InvoiceItem? item)
+        {
+            if (item == null)
+            {
+                return "查無發票資料!!";
+            }
+
+            if (!CanModifyInvoice(HttpContext.GetUser(), item))
+            {
+                return "無權限修改此發票!!";
+            }
+
+            if (item.No?.EndsWith('*') == true)
+            {
+                return "此發票已被修改取代，無法再修改!!";
+            }
+
+            if (item.InvoiceCancellation != null)
+            {
+                return "此發票已作廢，無法修改!!";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// 將編輯表單(<see cref="InvoiceViewModel"/>)轉為交換用 <see cref="InvoiceRoot"/>；
+        /// 發票號碼、發票日期、開立人固定沿用原發票（修訂驗證器依此找回原發票）。
+        /// </summary>
+        private static InvoiceRoot BuildReviseInvoiceRoot(InvoiceViewModel viewModel, InvoiceItem original, Organization seller)
+        {
+            String? buyerId = viewModel.BuyerReceiptNo.GetEfficientString() ?? "0000000000";
+            String? npoban = viewModel.NPOBAN.GetEfficientString();
+            String? carrierType = viewModel.CarrierType.GetEfficientString();
+            String? carrierId1 = viewModel.CarrierId1.GetEfficientString();
+            String? carrierId2 = viewModel.CarrierId2.GetEfficientString() ?? carrierId1;
+            bool hasCarrier = carrierType != null && carrierId1 != null;
+            bool donate = npoban != null;
+
+            byte taxType = viewModel.TaxType ?? (byte)Naming.TaxTypeDefinition.應稅;
+            decimal salesAmount = viewModel.SalesAmount ?? 0m;
+            DateTime invoiceDate = original.InvoiceDate ?? DateTime.Now;
+
+            var invoice = new InvoiceRootInvoice
+            {
+                InvoiceNumber = original.TrackCode + original.No,
+                InvoiceDate = String.Format("{0:yyyy/MM/dd}", invoiceDate),
+                InvoiceTime = String.Format("{0:HH:mm:ss}", invoiceDate),
+                SellerId = seller.ReceiptNo,
+                BuyerId = buyerId,
+                BuyerName = viewModel.BuyerName.GetEfficientString(),
+                BuyerMark = viewModel.BuyerMark,
+                CustomerID = viewModel.CustomerID.GetEfficientString(),
+                InvoiceType = String.Format("{0:00}", viewModel.InvoiceType ?? (byte)Naming.InvoiceTypeDefinition.一般稅額計算之電子發票),
+                CustomsClearanceMark = viewModel.CustomsClearanceMark,
+                CustomsClearanceMarkSpecified = viewModel.CustomsClearanceMark.HasValue,
+                DonateMark = donate ? "1" : "0",
+                NPOBAN = npoban,
+                CarrierType = hasCarrier ? carrierType : null,
+                CarrierId1 = hasCarrier ? carrierId1 : null,
+                CarrierId2 = hasCarrier ? carrierId2 : null,
+                // 有載具或捐贈即不列印；否則沿用原發票列印註記
+                PrintMark = hasCarrier || donate ? "N" : (original.PrintMark.GetEfficientString() ?? "Y"),
+                RandomNumber = viewModel.RandomNo.GetEfficientString() ?? original.RandomNo,
+                TaxType = taxType,
+                TaxRate = viewModel.TaxRate ?? 0m,
+                TaxRateSpecified = viewModel.TaxRate.HasValue,
+                TaxAmount = viewModel.TaxAmount ?? 0m,
+                TotalAmount = viewModel.TotalAmount ?? 0m,
+                Currency = "TWD",
+                MainRemark = viewModel.Remark.GetEfficientString(),
+                Contact = new InvoiceRootInvoiceContact
+                {
+                    Name = viewModel.BuyerName.GetEfficientString(),
+                    Address = viewModel.Address.GetEfficientString(),
+                    TEL = viewModel.Phone.GetEfficientString(),
+                    Email = viewModel.EMail.GetEfficientString(),
+                },
+            };
+
+            // 表單僅有單一銷售額，依課稅別歸入應稅/零稅率/免稅銷售額
+            switch ((Naming.TaxTypeDefinition)taxType)
+            {
+                case Naming.TaxTypeDefinition.零稅率:
+                    invoice.ZeroTaxSalesAmount = salesAmount;
+                    invoice.ZeroTaxSalesAmountSpecified = true;
+                    break;
+                case Naming.TaxTypeDefinition.免稅:
+                    invoice.FreeTaxSalesAmount = salesAmount;
+                    invoice.FreeTaxSalesAmountSpecified = true;
+                    break;
+                default:
+                    invoice.SalesAmount = salesAmount;
+                    break;
+            }
+
+            if (viewModel.DiscountAmount.HasValue)
+            {
+                invoice.DiscountAmount = viewModel.DiscountAmount.Value;
+                invoice.DiscountAmountSpecified = true;
+            }
+
+            var details = new List<InvoiceRootInvoiceInvoiceItem>();
+            int count = viewModel.Brief?.Length ?? 0;
+            short seqNo = 1;
+            for (int i = 0; i < count; i++)
+            {
+                String? brief = viewModel.Brief![i].GetEfficientString();
+                if (brief == null)
+                {
+                    continue;
+                }
+
+                decimal piece = viewModel.Piece?.ElementAtOrDefault(i) ?? 0m;
+                decimal unitCost = viewModel.UnitCost?.ElementAtOrDefault(i) ?? 0m;
+                details.Add(new InvoiceRootInvoiceInvoiceItem
+                {
+                    Description = brief,
+                    Item = viewModel.ItemNo?.ElementAtOrDefault(i).GetEfficientString(),
+                    Remark = viewModel.ItemRemark?.ElementAtOrDefault(i).GetEfficientString(),
+                    Quantity = piece,
+                    UnitPrice = unitCost,
+                    Amount = viewModel.CostAmount?.ElementAtOrDefault(i) ?? piece * unitCost,
+                    SequenceNumber = seqNo++,
+                });
+            }
+            invoice.InvoiceItem = details.ToArray();
+
+            return new InvoiceRoot
+            {
+                CompanyBan = seller.ReceiptNo,
+                ProcessType = Naming.InvoiceProcessType.F0401.ToString(),
+                Invoice = new[] { invoice },
+            };
         }
 
         /// <summary>

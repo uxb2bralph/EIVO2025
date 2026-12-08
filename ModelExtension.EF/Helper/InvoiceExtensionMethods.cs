@@ -8,6 +8,8 @@ using ModelCore.InvoiceManagement;
 using ModelCore.InvoiceManagement.InvoiceProcess;
 using ModelCore.Locale;
 using ModelCore.Models.ViewModel;
+using ModelCore.DTOs.Portable;
+using ModelCore.Portable;
 using ModelCore.Schema.TurnKey;
 using Newtonsoft.Json;
 using System;
@@ -17,6 +19,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using System.Data.Entity;
 
 namespace ModelCore.Helper
 {
@@ -150,7 +153,7 @@ namespace ModelCore.Helper
                 DocType = (int)Naming.DocumentTypeDefinition.E_Invoice,
             };
 
-            //foreach(var p in invoice.ItemDetails)
+            //foreach(var p in items.ItemDetails)
             //{
             //    p.Product = new Product
             //    {
@@ -682,30 +685,45 @@ namespace ModelCore.Helper
 
                     case "C0701":
                     case "F0701":
-                        if (no?.Length == 10)
+                        if(code == "C")
                         {
-                            var invoice = models.GetTable<InvoiceItem>()
-                                    .Where(i => i.TrackCode == no.Substring(0, 2))
-                                    .Where(i => i.No == no.Substring(2))
-                                    .OrderByDescending(i => i.InvoiceID)
-                                    .FirstOrDefault();
-
-                            if (invoice != null)
+                            if (no?.Length == 10)
                             {
-                                var request = invoice.CDS_Document.VoidInvoiceRequest;
-                                if (request != null)
-                                {
-                                    request.CommitDate = DateTime.Now;
-                                    models.SubmitChanges();
+                                int? result = null;
+                                var trackCode = no.Substring(0, 2);
+                                var invNo = $"{no.Substring(2)}*";
+                                var items = models.GetTable<InvoiceItem>()
+                                        .Where(i => i.TrackCode == trackCode)
+                                        .Where(i => i.No == invNo)
+                                        .AsNoTracking()
+                                        .ToList();
 
-                                    if (code == "C")
+                                if (items.Count > 0)
+                                {
+                                    result = items[0].InvoiceID;
+
+                                    foreach (var item in items)
                                     {
-                                        models.CommitVoidInvoiceRequest(request);
+                                        models.CommitToClearInvoice(item);
                                     }
                                 }
-                                return invoice.InvoiceID;
+
+                                invNo = no.Substring(2);
+                                var invoice = models.GetTable<InvoiceItem>()
+                                        .Where(i => i.TrackCode == trackCode)
+                                        .Where(i => i.No == invNo)
+                                        .AsNoTracking()
+                                        .FirstOrDefault();
+                                if(invoice != null)
+                                {
+                                    result = invoice.InvoiceID;
+                                    invoice.CDS_Document.PushStepQueueOnSubmit(models, Naming.InvoiceStepDefinition.已開立, Naming.InvoiceProcessType.F0401);
+                                }
+
+                                return result;
                             }
                         }
+
                         break;
 
                     case "A0501":
@@ -860,14 +878,14 @@ namespace ModelCore.Helper
                     {
                         invoice.CDS_Document.PushLogOnSubmit(models, Naming.InvoiceStepDefinition.MIG_C, Naming.DataProcessStatus.Done, processType: processType);
                         models.SubmitChanges();
-                        //Console.WriteLine($"Invoice:({invoice.InvoiceID},{invoice.TrackCode}{invoice.No}) => C");
+                        //Console.WriteLine($"Invoice:({items.InvoiceID},{items.TrackCode}{items.No}) => C");
                         return  invoice.InvoiceID;
                     }
                     else if (code == "E")
                     {
                         invoice.CDS_Document.PushLogOnSubmit(models, Naming.InvoiceStepDefinition.MIG_E, Naming.DataProcessStatus.Done, processType: processType);
                         models.SubmitChanges();
-                        //Console.WriteLine($"Invoice:({invoice.InvoiceID},{invoice.TrackCode}{invoice.No}) => E");
+                        //Console.WriteLine($"Invoice:({items.InvoiceID},{items.TrackCode}{items.No}) => E");
                         return  invoice.InvoiceID;
                     }
                 }
@@ -876,21 +894,21 @@ namespace ModelCore.Helper
             return null;
         }
 
-        private static void CommitVoidInvoiceRequest(this GenericDbContext<ApplicationDbContext> models, VoidInvoiceRequest request)
+        public static void CommitVoidInvoiceRequest(this GenericDbContext<ApplicationDbContext> models, VoidInvoiceRequest request)
         {
-            var item = request.Doc.InvoiceItem;
+            var item = request.Doc.InvoiceItem!;
 
-            var c0401 = item!.CreateF0401().ConvertToXml();
-            models.GetTable<ExceptionLog>().Add(new ExceptionLog
-            {
-                DataContent = c0401.OuterXml,
-                CompanyID = item!.SellerID,
-                LogTime = DateTime.Now,
-                TypeID = (int)Naming.DocumentTypeDefinition.E_InvoiceVoid,
-                Message = $"發票註銷({item.TrackCode}{item.No})"
-            });
+            //var c0401 = item!.CreateF0401().ConvertToXml();
+            //models.GetTable<ExceptionLog>().Add(new ExceptionLog
+            //{
+            //    DataContent = c0401.OuterXml,
+            //    CompanyID = item!.SellerID,
+            //    LogTime = DateTime.Now,
+            //    TypeID = (int)Naming.DocumentTypeDefinition.E_InvoiceVoid,
+            //    Message = $"發票註銷({item.TrackCode}{item.No})"
+            //});
 
-            models.SubmitChanges();
+            //models.SubmitChanges();
 
             Naming.VoidActionMode? mode = (Naming.VoidActionMode?)request.RequestType;
             if (mode == Naming.VoidActionMode.註銷作廢
@@ -924,7 +942,7 @@ namespace ModelCore.Helper
                     ReviseInvoiceContent? revise = JsonConvert.DeserializeObject<ReviseInvoiceContent>(request.ReviseContent);
                     if ((revise?.ReceiptNo != null))
                     {
-                        item.InvoiceBuyer.ReceiptNo = revise.ReceiptNo;
+                        item.InvoiceBuyer!.ReceiptNo = revise.ReceiptNo;
                         models.SubmitChanges();
                     }
                 }
@@ -944,10 +962,10 @@ namespace ModelCore.Helper
             }
             else if (mode == Naming.VoidActionMode.註銷重開)
             {
-                String storedPath = Path.Combine(Logger.LogPath, "Archive").CheckStoredPath();
-                c0401.Save(Path.Combine(storedPath, $"INV0401_{item.TrackCode}{item.No}_{DateTime.Now.Ticks}.xml"));
+                //String storedPath = Path.Combine(Logger.LogPath, "Archive").CheckStoredPath();
+                //c0401.Save(Path.Combine(storedPath, $"INV0401_{item.TrackCode}{item.No}_{DateTime.Now.Ticks}.xml"));
 
-                CommitToVoidInvoice(models, request);
+                CommitToClearInvoice(models, item);
             }
         }
 
@@ -1035,18 +1053,60 @@ namespace ModelCore.Helper
             }
         }
 
-        public static void CommitToVoidInvoice(this GenericDbContext<ApplicationDbContext> models, VoidInvoiceRequest request)
+        public static void CommitToClearInvoice(this GenericDbContext<ApplicationDbContext> models, InvoiceItem item)
         {
-            var item = request.Doc.InvoiceItem;
-            request.InvoiceContent = item!.GetJsonString();
-            request.Doc.DocType = (int)Naming.DocumentTypeDefinition.E_InvoiceVoid;
-            models.SubmitChanges();
+            // 刪除前先封存；封存失敗則拋出例外、不刪除，避免資料遺失
+            ArchiveInvoice(models, item!.InvoiceID);
 
             models.ExecuteCommand(@"DELETE FROM CDS_Document
                         FROM    DerivedDocument INNER JOIN
                                 CDS_Document ON DerivedDocument.DocID = CDS_Document.DocID
                         WHERE   (DerivedDocument.SourceID = {0})", item!.InvoiceID);
-            models.ExecuteCommand("delete InvoiceItem where InvoiceID={0}", item!.InvoiceID);
+            models.ExecuteCommand("delete CDS_Document where DocID={0}", item!.InvoiceID);
+        }
+
+        /// <summary>
+        /// 以 <see cref="PortableDataService.ExportInvoicesAsync"/> 將發票匯出至
+        /// logs\Archive\{InvoiceDate:yyyy}\{InvoiceDate:MM}\{InvoiceDate:dd}\{TrackCode}{No}.ndjson。
+        /// 檔案採 Portable NDJSON 格式（表頭/資料列/表尾），可直接以 ImportInvoicesAsync 回匯。
+        /// </summary>
+        /// <returns>封存檔路徑；查無資料時回傳 null。</returns>
+        public static String? ArchiveInvoice(this GenericDbContext<ApplicationDbContext> models, int invoiceID)
+        {
+            var service = new PortableDataService(models);
+            var items = service.ExportInvoicesAsync(models.GetTable<InvoiceItem>().Where(i => i.InvoiceID == invoiceID))
+                .GetAwaiter().GetResult();
+            var dto = items.FirstOrDefault();
+            if (dto == null)
+            {
+                return null;
+            }
+
+            var date = dto.InvoiceDate ?? DateTime.Now;
+            String storedPath = Path.Combine(Logger.LogPath, "Archive", $"{date:yyyy}", $"{date:MM}", $"{date:dd}").CheckStoredPath();
+            String fileName = Path.Combine(storedPath, $"{dto.TrackCode}{dto.No}.json");
+            if (File.Exists(fileName))
+            {
+                // 同號發票可能被多次註銷重開，保留先前的封存檔
+                fileName = Path.Combine(storedPath, $"{dto.TrackCode}{dto.No}_{DateTime.Now.Ticks}.json");
+            }
+
+            using (var stream = new FileStream(fileName, FileMode.CreateNew, FileAccess.Write))
+            {
+                PortableDataService.WriteAsync(stream, PortableKind.Invoice, ToAsyncEnumerable(items), source: nameof(CommitToClearInvoice))
+                    .GetAwaiter().GetResult();
+            }
+
+            return fileName;
+        }
+
+        private static async IAsyncEnumerable<T> ToAsyncEnumerable<T>(IEnumerable<T> items)
+        {
+            foreach (var item in items)
+            {
+                yield return item;
+            }
+            await Task.CompletedTask;
         }
     }
 }

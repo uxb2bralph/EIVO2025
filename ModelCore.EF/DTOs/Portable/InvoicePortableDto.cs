@@ -32,7 +32,6 @@ namespace ModelCore.DTOs.Portable
         public byte? BondedAreaConfirm { get; set; }
         public string? PrintMark { get; set; }
         public int? ProcessType { get; set; }
-        public bool? Revoked { get; set; }
 
         /// <summary>開立人（InvoiceItem.SellerID）。</summary>
         public PortableOrganizationRef? Seller { get; set; }

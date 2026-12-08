@@ -27,7 +27,7 @@ namespace TaskCenter.Core.Services
 
         /// <summary>
         /// 依角色範圍 + 查詢條件建立過濾後（未排序）之 IQueryable。
-        /// 「註銷重開」後被取代的原發票（InvoiceItem.Revoked）由 BuildInvoiceQuery 內的
+        /// 「註銷重開」後被取代、尚未封存刪除的原發票（No 結尾 '*'）由 BuildInvoiceQuery 內的
         /// InquireEffectiveInvoice → QueryEffective 統一排除，查詢與各報表匯出皆一致。
         /// </summary>
         public static IQueryable<InvoiceItem> BuildQuery(

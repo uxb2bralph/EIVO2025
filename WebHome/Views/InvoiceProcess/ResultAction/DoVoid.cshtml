@@ -113,5 +113,18 @@
 
         };
 
+        // 修改發票內容：開啟編輯發票對話框(欄位同線上開立發票)，確定後以原號重開並註銷原發票
+        window.uiInvoiceQuery.reviseInvoice = function (keyID) {
+            showLoading();
+            $.postJSON('@Html.Raw(Url.Action("ReviseInvoiceDialog", "InvoiceBusiness"))', { 'keyID': keyID }, function (data) {
+                hideLoading();
+                if ($.isPlainObject(data)) {
+                    alert(data.message);
+                } else {
+                    $(data).appendTo($('body'));
+                }
+            });
+        };
+
 </script>
 
