@@ -190,6 +190,8 @@ export interface CancelInvoiceResult {
   cancelledCount: number
   cancelledNos: string[]
   skippedNos: string[]
+  /** 因已開立折讓（折讓尚未作廢）而無法作廢的發票號碼；折讓作廢後即可解除限制。 */
+  allowanceBlockedNos?: string[]
 }
 
 /** 作廢選取的發票。對應後端 POST /api/InvoiceProcessAction/Cancel。 */

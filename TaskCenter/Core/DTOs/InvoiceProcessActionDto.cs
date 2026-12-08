@@ -32,5 +32,11 @@ namespace TaskCenter.Core.DTOs
         /// 越權 / 查無者以加密 KeyId 呈現（無法還原號碼）。
         /// </summary>
         [JsonPropertyName("skippedNos")] public List<string> SkippedNos { get; set; } = new();
+
+        /// <summary>
+        /// 因已開立折讓（折讓尚未作廢）而無法作廢的發票號碼（字軌 + 號碼）。
+        /// 已折讓的發票不能被作廢；折讓作廢後重試即可解除限制。
+        /// </summary>
+        [JsonPropertyName("allowanceBlockedNos")] public List<string> AllowanceBlockedNos { get; set; } = new();
     }
 }

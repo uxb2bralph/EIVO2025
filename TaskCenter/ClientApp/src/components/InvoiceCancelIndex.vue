@@ -107,6 +107,9 @@ async function onCancel() {
       if (d.skippedNos.length) {
         lines.push(`未處理 ${d.skippedNos.length} 筆（已作廢／無權存取）：${d.skippedNos.join('、')}`)
       }
+      if (d.allowanceBlockedNos?.length) {
+        lines.push(`已開立折讓無法作廢 ${d.allowanceBlockedNos.length} 筆（折讓作廢後即可解除）：${d.allowanceBlockedNos.join('、')}`)
+      }
       if (!lines.length) lines.push('沒有可作廢的發票。')
       resultMsg.value = lines.join('\n')
       clear()

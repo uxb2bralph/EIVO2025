@@ -197,9 +197,11 @@ namespace ModelCore.InvoiceManagement.enUS
                 return new Exception("Empty reason");
             }
 
+            // 已開立折讓之發票不可作廢；但折讓本身已作廢者（InvoiceAllowanceCancellation 已建立）不再封鎖，
+            // 與 zhTW CancelInvoiceRootValidator.CheckMandatoryFields 的解除限制行為一致。
             if (models.GetTable<InvoiceAllowanceItem>()
                 .Where(a => a.InvoiceNo == expectedNo)
-                .Where(a => a.Allowance.Any(d => d.InvoiceAllowanceSeller != null && d.InvoiceAllowanceSeller.SellerID == invoice.SellerID))
+                .Where(a => a.Allowance.Any(d => d.InvoiceAllowanceSeller != null && d.InvoiceAllowanceSeller.SellerID == invoice.SellerID && d.InvoiceAllowanceCancellation == null))
                 .Any())
             {
                 return new Exception(String.Format("Allowance existed for void invoice number：{0}", item.GetString((int)VoidInvoiceField.Void_Invoice_No)));

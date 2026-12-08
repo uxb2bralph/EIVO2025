@@ -966,10 +966,20 @@ namespace WebHome.Controllers
             {
                 InvoiceManager mgr = new InvoiceManager(models!);
                 mgr.VoidInvoice(viewModel.ChkItem);
+                var messages = new List<string>();
                 if (mgr.EventItems != null && mgr.EventItems.Count > 0)
                 {
-                    ViewBag.Message = "下列發票已作廢完成!!\r\n" + String.Join("\r\n", mgr.EventItems.Select(i => i.TrackCode + i.No));
+                    messages.Add("下列發票已作廢完成!!\r\n" + String.Join("\r\n", mgr.EventItems.Select(i => i.TrackCode + i.No)));
                     //EIVONotificationFactory.Notify();
+                }
+                if (mgr.AllowanceBlockedItems != null && mgr.AllowanceBlockedItems.Count > 0)
+                {
+                    // 已開立折讓（折讓尚未作廢）的發票不能被作廢；折讓作廢後即可解除限制。
+                    messages.Add("下列發票已開立折讓,無法作廢(折讓作廢後即可解除限制)!!\r\n" + String.Join("\r\n", mgr.AllowanceBlockedItems.Select(i => i.TrackCode + i.No)));
+                }
+                if (messages.Count > 0)
+                {
+                    ViewBag.Message = String.Join("\r\n\r\n", messages);
                 }
                 return View("~/Views/Shared/AlertMessage.cshtml");
             }

@@ -103,6 +103,13 @@ namespace ModelCore.InvoiceManagement
                     item.Status = String.Join("、", item.Status, "作廢發票開立人與原發票開立人不符");
                     _bResult = false;
                 }
+                else if (this.HasActiveAllowance(item.Entity))
+                {
+                    // 已開立折讓（折讓尚未作廢）的發票不能被作廢；折讓作廢後即可解除限制。
+                    // 與上傳路徑 CancelInvoiceRootValidator 之折讓檢查語意一致。
+                    item.Status = String.Join("、", item.Status, "發票已開立折讓,無法作廢");
+                    _bResult = false;
+                }
             }
 
             if (String.IsNullOrEmpty(column[(int)FieldIndex.作廢原因]))

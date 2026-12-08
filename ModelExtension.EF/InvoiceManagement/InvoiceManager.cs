@@ -40,6 +40,16 @@ namespace ModelCore.InvoiceManagement
             protected set;
         }
 
+        /// <summary>
+        /// 因已開立折讓（折讓尚未作廢）而無法作廢的發票。
+        /// 折讓作廢後重試即可解除限制。由 <see cref="VoidInvoice(IEnumerable{int})"/> 設定。
+        /// </summary>
+        public List<InvoiceItem>? AllowanceBlockedItems
+        {
+            get;
+            protected set;
+        }
+
         public String? InvoiceClientID
         { get; set; }
 
@@ -779,10 +789,22 @@ namespace ModelCore.InvoiceManagement
             {
                 DateTime cancelDate = DateTime.Now;
                 this.EventItems = new List<InvoiceItem>();
+                this.AllowanceBlockedItems = new List<InvoiceItem>();
                 foreach(var invID  in invoiceID)
                 {
                     var item = this.EntityList.Where(i => i.InvoiceID == invID).FirstOrDefault();
-                    if(item!=null && VoidInvoice(item,ref cancelDate))
+                    if (item == null)
+                    {
+                        continue;
+                    }
+                    // 已開立折讓（折讓尚未作廢）的發票不能被作廢；折讓作廢後即解除限制。
+                    // 與上傳路徑 CancelInvoiceRootValidator 之折讓檢查語意一致（共用 HasActiveAllowance）。
+                    if (item.InvoiceCancellation == null && this.HasActiveAllowance(item))
+                    {
+                        this.AllowanceBlockedItems.Add(item);
+                        continue;
+                    }
+                    if(VoidInvoice(item,ref cancelDate))
                     {
                         EventItems.Add(item);
                     }

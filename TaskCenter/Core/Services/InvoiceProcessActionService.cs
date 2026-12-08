@@ -90,6 +90,10 @@ namespace TaskCenter.Core.Services
                 var cancelled = mgr.EventItems ?? new List<InvoiceItem>();
                 result.CancelledCount = cancelled.Count;
                 result.CancelledNos.AddRange(cancelled.Select(i => $"{i.TrackCode}{i.No}"));
+
+                // 已開立折讓（折讓尚未作廢）者無法作廢；折讓作廢後重試即可解除限制。
+                var allowanceBlocked = mgr.AllowanceBlockedItems ?? new List<InvoiceItem>();
+                result.AllowanceBlockedNos.AddRange(allowanceBlocked.Select(i => $"{i.TrackCode}{i.No}"));
             }
 
             // 範圍內但已作廢者 → 略過（可還原號碼）。

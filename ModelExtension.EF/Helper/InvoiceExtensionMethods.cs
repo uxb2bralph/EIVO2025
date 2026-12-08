@@ -517,6 +517,32 @@ namespace ModelCore.Helper
 
         }
 
+        /// <summary>
+        /// 發票是否已開立折讓且折讓尚未作廢（已折讓的發票不能被作廢）。
+        /// 折讓本身作廢後（InvoiceAllowanceCancellation 已建立）即解除限制，發票即可再作廢。
+        /// 比對語意與 zhTW／enUS CancelInvoiceRootValidator 之折讓檢查一致：
+        /// 以 InvoiceAllowanceItem.InvoiceNo（字軌+號碼）比對發票、折讓賣方須與發票賣方相同、
+        /// 且折讓本身未作廢。供線上作廢（InvoiceManager.VoidInvoice）與 CSV 作廢上傳
+        /// （CsvInvoiceCancellationUploadManager）等所有作廢入口共用，確保規則一致。
+        /// </summary>
+        public static bool HasActiveAllowance(this GenericDbContext<ApplicationDbContext> models, InvoiceItem? invoice)
+        {
+            if (invoice == null)
+            {
+                return false;
+            }
+
+            var invoiceNo = $"{invoice.TrackCode}{invoice.No}";
+            var sellerID = invoice.SellerID;
+
+            return models.GetTable<InvoiceAllowanceItem>()
+                .Where(a => a.InvoiceNo == invoiceNo)
+                .Where(a => a.Allowance.Any(d => d.InvoiceAllowanceSeller != null
+                    && d.InvoiceAllowanceSeller.SellerID == sellerID
+                    && d.InvoiceAllowanceCancellation == null))
+                .Any();
+        }
+
         public static InvoiceAllowanceCancellation PrepareVoidItem(this InvoiceAllowance allowance, GenericDbContext<ApplicationDbContext> models, ref DerivedDocument? doc, Naming.InvoiceProcessType? processType = Naming.InvoiceProcessType.G0501)
         {
             InvoiceAllowanceCancellation voidItem = new InvoiceAllowanceCancellation
