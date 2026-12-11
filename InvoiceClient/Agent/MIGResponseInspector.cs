@@ -1,5 +1,6 @@
 ﻿using CommonLib.Core.Utility;
 using CommonLib.Utility;
+using InvoiceClient.Agent.AckPull;
 using InvoiceClient.Agent.POSHelper;
 using InvoiceClient.Helper;
 using InvoiceClient.Properties;
@@ -33,7 +34,7 @@ namespace InvoiceClient.Agent
 
         public override void StartUp()
         {
-            InvokeService(async () => {await ReceiveMIGAsync(); });
+            InvokeService(ReceiveMIGAsync);
         }
 
         private static Naming.InvoiceProcessType[] _ActionType =
@@ -53,70 +54,51 @@ namespace InvoiceClient.Agent
         private async Task ReceiveMIGAsync()
         {
             String apiUrl = $"{ServerInspector.ServiceInfo.TaskCenterUrl}/InvoiceData/RetrieveMIGResponse?keyID={HttpUtility.UrlEncode(ServerInspector.ServiceInfo.AgentToken)}";
-            MIGResponseViewModel viewModel = new MIGResponseViewModel 
-            {
-                LastReceivedKey = null,
-            };
 
             foreach (var processType in _ActionType)
             {
-                bool processing = true;
-                while (processing)
-                {
-                    try
+                var receiver = new AckPullReceiver<MIGResponseViewModel, MIGResponseViewModel, MIGContent>(
+                    name: $"MIG {processType}",
+                    apiUrl: apiUrl,
+                    buildRequest: ackKeys => new MIGResponseViewModel
                     {
-                        viewModel!.KeyID = ServerInspector.ServiceInfo.AgentToken;
-                        viewModel!.ProcessType = processType;
+                        KeyID = ServerInspector.ServiceInfo.AgentToken,
+                        ProcessType = processType,
+                        LastReceivedKey = ackKeys,
+                    },
+                    itemsOf: result => result.Items,
+                    keyOf: item => item.DocID,
+                    store: item => StoreMIG(processType, item));
 
-                        Logger.Debug($"Retrieve MIG:{apiUrl}");
-                        Logger.Debug(viewModel.JsonStringify());
-
-                        var response = await InvoiceWatcher.TheHttpClient.PostAsJsonAsync(apiUrl, viewModel);
-                        if (response.IsSuccessStatusCode)
-                        {
-                            String result = await response.Content.ReadAsStringAsync();
-                            viewModel = JsonConvert.DeserializeObject<MIGResponseViewModel>(result);
-                            processing = viewModel!.Items?.Length > 0;
-                            viewModel.LastReceivedKey = null;
-
-                            if (processing)
-                            {
-                                foreach (var item in viewModel.Items!)
-                                {
-                                    StoreMIG(processType, item);
-                                }
-                                viewModel.LastReceivedKey = viewModel.Items!
-                                    .Where(m => m.DocID.HasValue)
-                                    .Select(m => m.DocID!.Value).ToArray();
-                                viewModel.Items = null;
-                            }
-                        }
-                        else
-                        {
-                            Console.WriteLine($"Error: {response.StatusCode}");
-                        }
-
-                    }
-                    catch (Exception ex)
-                    {
-                        Logger.Warn($"receive response error:{apiUrl}");
-                        Logger.Error(ex);
-                        processing = false;
-                    }
-
-                }
+                await receiver.RunAsync();
             }
-
         }
 
+        /// <summary>
+        /// 將 MIG 存入 {MIGResponse}/{統編}/{yyyyMMdd}/{ProcessType}/{No}.xml（固定檔名，重送時覆寫，冪等）。
+        /// 內容本身有問題（空白或非合法 XML）時交給 <see cref="QuarantineStore"/> 隔離並正常返回，讓該筆照常確認；
+        /// 其他例外（IO 等）照常拋出，由 <see cref="AckPullReceiver{TRequest, TResponse, TItem}"/> 決定不確認本批。
+        /// </summary>
         private void StoreMIG(Naming.InvoiceProcessType processType, MIGContent item)
         {
+            XmlDocument doc = new XmlDocument();
+            try
+            {
+                if (String.IsNullOrWhiteSpace(item.MIG))
+                {
+                    throw new InvalidDataException("MIG content is empty.");
+                }
+                doc.LoadXml(item.MIG.Replace(".0000000+08:00", ""));
+            }
+            catch (Exception ex) when (ex is XmlException || ex is InvalidDataException)
+            {
+                QuarantineStore.Save(POSReady.Settings.MIGResponse, $"{processType}", $"{item.DocID}-{item.No}", item.MIG, ex.Message);
+                return;
+            }
+
             String storePath = Path.Combine(POSReady.Settings.MIGResponse, item.ReceiptNo ?? "0000000000", $"{item.DocDate:yyyyMMdd}", $"{processType}")
                 .CheckStoredPath();
-
-            XmlDocument doc = new XmlDocument();
-            doc.LoadXml(item.MIG!.Replace(".0000000+08:00", ""));
-            doc.SaveDocumentWithEncoding(Path.Combine(storePath, $"{item.No.EscapeFileNameCharacter('_')}.xml"), new System.Text.UTF8Encoding(false));
+            doc.SaveDocumentWithEncoding(Path.Combine(storePath, $"{(item.No ?? $"{item.DocID}").EscapeFileNameCharacter('_')}.xml"), new UTF8Encoding(false));
         }
 
         public override Type? UIConfigType

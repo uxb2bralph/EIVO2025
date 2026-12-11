@@ -31,6 +31,17 @@ namespace InvoiceClient.Agent
             InvokeService(AcknowledgeServer);
         }
 
+        /// <summary>
+        /// 非同步工作的排程入口。
+        /// 勿把 async lambda 傳給 <see cref="InvokeService(Action)"/>：那會變成 async void，
+        /// Task.Run 於第一個 await 即結束，下一輪間隔從「開始」起算而可能重疊執行，
+        /// 未捕捉的例外也無人接手。此多載同步等待工作完成，例外交由排程記錄後照常排下一輪。
+        /// </summary>
+        protected void InvokeService(Func<Task> doJobAsync)
+        {
+            InvokeService(() => doJobAsync().GetAwaiter().GetResult());
+        }
+
         protected void InvokeService(Action doJob)
         {
             if (_invoke == null)

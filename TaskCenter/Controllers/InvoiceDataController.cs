@@ -294,7 +294,48 @@ namespace TaskCenter.Controllers
                                     : null;
         }
 
-        public async Task<ActionResult> CommitProcessResponseAsync()
+        /// <summary>
+        /// 兩階段取回處理結果的第一段：只回傳回應檔，不刪除完成通知。
+        /// 客戶端寫檔成功後，再呼叫 CommitProcessResponse?ackOnly=true 確認（刪除通知）。
+        /// 找不到通知或回應檔時回 204，客戶端據此直接確認，與舊版「刪除後回空白」的結果一致。
+        /// 舊版客戶端不會呼叫此端點，不受影響。
+        /// </summary>
+        public async Task<ActionResult> DownloadProcessResponseAsync()
+        {
+            InvoiceRequestViewModel? viewModel = await PrepareViewModelAsync<InvoiceRequestViewModel>();
+
+            if (viewModel == null)
+            {
+                return BadRequest("Invalid request data.");
+            }
+
+            var authResult = CheckAuth(viewModel);
+            if (authResult != null)
+            {
+                return authResult;
+            }
+
+            var item = models!.GetTable<ProcessRequest>()
+                            .Where(q => q.TaskID == viewModel.TaskID)
+                            .Where(q => q.AgentID == viewModel.AgentID)
+                            .Where(q => q.ProcessCompletionNotification != null)
+                            .FirstOrDefault();
+
+            if (item?.ResponsePath == null || !System.IO.File.Exists(item.ResponsePath))
+            {
+                return NoContent();
+            }
+
+            String fileName = Path.GetFileName(item.ResponsePath);
+            fileName = fileName.Substring(fileName.IndexOf('_') + 1);
+            return PhysicalFile(item.ResponsePath, "application/octet-stream", fileName);
+        }
+
+        /// <param name="ackOnly">
+        /// true：兩階段的第二段，只刪除完成通知並回 JSON { result }，不再回傳檔案。
+        /// false（預設，舊版客戶端）：維持原行為，刪除通知後回傳回應檔。
+        /// </param>
+        public async Task<ActionResult> CommitProcessResponseAsync([FromQuery] bool ackOnly = false)
         {
             InvoiceRequestViewModel? viewModel = await PrepareViewModelAsync<InvoiceRequestViewModel>();
 
@@ -314,6 +355,11 @@ namespace TaskCenter.Controllers
                         FROM              [proc].ProcessCompletionNotification INNER JOIN
                                                     [proc].ProcessRequest ON [proc].ProcessCompletionNotification.TaskID = [proc].ProcessRequest.TaskID
                         WHERE          ([proc].ProcessCompletionNotification.TaskID = {0}) AND ([proc].ProcessRequest.AgentID = {1})", viewModel.TaskID, viewModel.AgentID);
+
+            if (ackOnly)
+            {
+                return Json(new { result = result > 0 });
+            }
 
             if (result > 0)
             {
