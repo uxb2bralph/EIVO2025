@@ -38,6 +38,7 @@ using ZXing;
 using CommonLib.DataAccess;
 using Microsoft.Extensions.DependencyInjection;
 using WebHome.Infrastructure.BackgroundTasks;
+using System.Data.Entity;
 
 namespace WebHome.Controllers
 {
@@ -880,6 +881,43 @@ namespace WebHome.Controllers
                 }
             }
             return View("~/Views/InvoiceProcess/Module/PrintResult.cshtml");
+        }
+
+        /// <summary>
+        /// 重設 POS 待列印：將勾選發票加入 DataProcessQueue（StepID = PDF待傳輸, ProcessType = 0），
+        /// 供 POSDevice/GetPrintableInvoiceKey 取回重印。已存在 PDF待傳輸 佇列者不重複新增。
+        /// </summary>
+        public ActionResult ResetPOSPrint([FromJsonOrForm] int[] chkItem)
+        {
+            if (chkItem == null || chkItem.Length == 0)
+            {
+                return Json(new { result = false, message = "請選擇發票資料!!" });
+            }
+
+            var profile = HttpContext.GetUser();
+            var idList = chkItem.Distinct().ToList();
+            const int stepID = (int)Naming.InvoiceStepDefinition.PDF待傳輸;
+
+            // 角色範圍過濾，避免越權；排除已存在 PDF待傳輸 佇列的發票
+            var items = models!.GetTable<InvoiceItem>().Where(i => idList.Contains(i.InvoiceID));
+            var targetDocs = models!.FilterInvoiceByRole(profile, items)
+                    .Where(i => !i.CDS_Document.DataProcessQueue.Any(q => q.StepID == stepID))
+                    .Select(i => i.CDS_Document)
+                    .AsNoTracking()
+                    .ToList();
+
+            foreach (var doc in targetDocs)
+            {
+                doc.PushStepQueueOnSubmit(models, Naming.InvoiceStepDefinition.PDF待傳輸, Naming.InvoiceProcessType.F0401);
+                models!.SubmitChanges();
+            }
+
+            return Json(new
+            {
+                result = true,
+                message = $"已重設 POS 待列印 {targetDocs.Count} 筆" +
+                          (targetDocs.Count < idList.Count ? $"，略過 {idList.Count - targetDocs.Count} 筆（已在待列印佇列或無權限）" : "") + "!!",
+            });
         }
 
         public async Task<ActionResult> IssueInvoiceNoticeAsync([FromJsonOrForm] InquireInvoiceViewModel viewModel)

@@ -16,25 +16,50 @@
 }
 @if (_viewModel != null)
 {
-    if (_viewModel.ProcessType == Naming.InvoiceProcessType.F0401)
-    {
-        <div>
-            <button type="button" class="btn" name="paperStyle" value="A4" onclick="uiInvoiceQuery.print('A4');">A4格式列印</button>
-            (列印兌獎訊息：<input name="printBack" type="radio" value="true" />是
-            <input name="printBack" type="radio" value="false" />否)
-            <input type="button" class="btn" name="btnPrint" value="熱感紙規格列印" onclick="uiInvoiceQuery.print('POS');" />
-            (列印買受人地址：<input name="printBuyerAddr" type="radio" value="true" />是
-            <input name="printBuyerAddr" type="radio" value="false" />否，縮放比例：<input type="text" name="Zoom" size="1" value="@(WebHome.Properties.AppSettings.Default.Zoom)" />%)
-            @if (_viewModel.BuyerReceiptNo == "!0000000000")
-            {
-                <button type="button" class="btn" name="paperStyle" value="B2B" onclick="uiInvoiceQuery.print('B2B',@((int)Naming.InvoiceProcessType.A0401));">B2B格式列印</button>
-            }
-        </div>
-    }
-    else if (_viewModel.ProcessType == Naming.InvoiceProcessType.A0401)
-    {
-        <button type="button" class="btn" name="paperStyle" value="B2B" onclick="uiInvoiceQuery.print('B2B',@((int)Naming.InvoiceProcessType.A0401));">B2B格式列印</button>
-    }
+    <div>
+        @if (_viewModel.ProcessType == Naming.InvoiceProcessType.F0401)
+        {
+            <text>
+                <button type="button" class="btn" name="paperStyle" value="A4" onclick="uiInvoiceQuery.print('A4');">A4格式列印</button>
+                (列印兌獎訊息：<input name="printBack" type="radio" value="true" />是
+                <input name="printBack" type="radio" value="false" />否)
+                <input type="button" class="btn" name="btnPrint" value="熱感紙規格列印" onclick="uiInvoiceQuery.print('POS');" />
+                (列印買受人地址：<input name="printBuyerAddr" type="radio" value="true" />是
+                <input name="printBuyerAddr" type="radio" value="false" />否，縮放比例：<input type="text" name="Zoom" size="1" value="@(WebHome.Properties.AppSettings.Default.Zoom)" />%)
+                @if (_viewModel.BuyerReceiptNo == "!0000000000")
+                {
+                    <button type="button" class="btn" name="paperStyle" value="B2B" onclick="uiInvoiceQuery.print('B2B',@((int)Naming.InvoiceProcessType.A0401));">B2B格式列印</button>
+                }
+            </text>
+        }
+        else if (_viewModel.ProcessType == Naming.InvoiceProcessType.A0401)
+        {
+            <button type="button" class="btn" name="paperStyle" value="B2B" onclick="uiInvoiceQuery.print('B2B',@((int)Naming.InvoiceProcessType.A0401));">B2B格式列印</button>
+        }
+
+        <button type="button" class="btn" name="btnResetPOSPrint" onclick="uiInvoiceQuery.resetPOSPrint();">重設POS待列印</button>
+        <script>
+            uiInvoiceQuery.resetPOSPrint = function () {
+                var $chk = $('input[name="chkItem"]:checked');
+                if ($chk.length == 0) {
+                    alert('請選擇發票資料!!');
+                    return false;
+                }
+                if (!confirm('確定將勾選的 ' + $chk.length + ' 筆發票重設為 POS 待列印?')) {
+                    return false;
+                }
+
+                var chkItem = $chk.map(function () { return $(this).val(); }).get();
+                showLoading();
+                $.postJSON('@(Url.Action("ResetPOSPrint", "InvoiceProcess"))', { 'chkItem': chkItem }, function (data) {
+                    hideLoading();
+                    if ($.isPlainObject(data)) {
+                        alertModal(data.message);
+                    }
+                });
+            };
+        </script>
+    </div>
 }
 
 
