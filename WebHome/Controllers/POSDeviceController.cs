@@ -29,6 +29,7 @@ using System.Xml.Linq;
 using WebHome.Helper;
 using WebHome.Models;
 using WebHome.Models.ViewModel;
+using Microsoft.Net.Http.Headers;
 
 
 namespace WebHome.Controllers
@@ -228,6 +229,93 @@ namespace WebHome.Controllers
 
             return View("~/Views/POSDevice/InspectInvoice.cshtml", item);
 
+        }
+
+        /// <summary>
+        /// 取得待列印（存在「PDF待傳輸」待辦）之發票加密鍵值。
+        /// 驗證方式同 docs/POS/pos-device-auth.md（Seed + Authorization）；
+        /// 範圍限賣方本身或其代理之開立人。
+        /// 確認協定同 MIG 回傳：請求帶 <c>LastReceivedKey</c>（上一批已落地的加密鍵值）時，
+        /// 先移除其 PDF待傳輸 佇列再回傳剩餘待列印清單。
+        /// </summary>
+        public ActionResult GetPrintableInvoiceKey([FromJsonOrForm] POSDeviceViewModel viewModel)
+        {
+            QueryViewModel result = new QueryViewModel();
+
+            if (viewModel == null || !ModelState.IsValid)
+            {
+                result.Message = ModelState.ErrorMessage();
+                return Json(result);
+            }
+
+            if (viewModel.Seed == null)
+            {
+                viewModel.Seed = Request.Headers["Seed"].ToString().GetEfficientString();
+            }
+            if (viewModel.Authorization == null)
+            {
+                viewModel.Authorization = Request.Headers["Authorization"].ToString().GetEfficientString();
+            }
+
+            var receiptNo = viewModel.company_id.GetEfficientString();
+            var seller = models!.GetTable<Organization>().Where(c => c.ReceiptNo == receiptNo).FirstOrDefault();
+            if (seller == null || models.CheckAuthToken(seller, viewModel) == null)
+            {
+                result.Message = "驗證失敗!!";
+                return Json(result);
+            }
+
+            const int stepID = (int)Naming.InvoiceStepDefinition.PDF待傳輸;
+            var issuers = models.GetTable<InvoiceIssuerAgent>().Where(c => c.AgentID == seller.CompanyID);
+
+            // 確認上一批：用戶端已落地的鍵值，移除其待列印佇列（限同一授權範圍，無法解密的鍵值略過）
+            if (viewModel.LastReceivedKey?.Length > 0)
+            {
+                List<int> ackIDs = viewModel.LastReceivedKey
+                        .Select(TryDecryptKeyValue)
+                        .Where(id => id.HasValue)
+                        .Select(id => id!.Value)
+                        .Distinct()
+                        .ToList();
+
+                if (ackIDs.Count > 0)
+                {
+                    models.DeleteAllOnSubmit<DataProcessQueue>(q => ackIDs.Contains(q.DocID)
+                            && q.StepID == stepID
+                            && q.Doc.InvoiceItem != null
+                            && (q.Doc.InvoiceItem.SellerID == seller.CompanyID || issuers.Any(a => a.IssuerID == q.Doc.InvoiceItem.SellerID)));
+                    models.SubmitChanges();
+                }
+            }
+
+            List<int> invoiceIDs = models.GetTable<InvoiceItem>()
+                    .Where(i => i.SellerID == seller.CompanyID || issuers.Any(a => a.IssuerID == i.SellerID))
+                    .Where(i => i.CDS_Document.DataProcessQueue.Any(q => q.StepID == stepID))
+                    .OrderBy(i => i.InvoiceID)
+                    .Select(i => i.InvoiceID)
+                    .ToList();
+
+            result.KeyItems = invoiceIDs.Select(id => id.EncryptKey()).ToArray();
+            result.RecordCount = result.KeyItems.Length;
+
+            return Content(result.JsonStringify(), "application/json");
+        }
+
+        private static int? TryDecryptKeyValue(String? keyValue)
+        {
+            if (String.IsNullOrWhiteSpace(keyValue))
+            {
+                return null;
+            }
+
+            try
+            {
+                return keyValue.DecryptKeyValue();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         public async Task<ActionResult> InspectAllowanceAsync()

@@ -88,6 +88,9 @@ namespace InvoiceClient.Agent.POSHelper
             public String VerifyAllowance { get; set; } = "/POSDevice/VerifyAllowance";
             public String PreparedAllowance { get; set; } = Path.Combine(Logger.LogPath, "InvoiceNoInspector", "PreparedAllowance");
             public String MIGResponse { get; set; } = Path.Combine(Logger.LogPath, "MIGResponse");
+            public String PrintableInvoiceKeyUrl { get; set; } = "/POSDevice/GetPrintableInvoiceKey";
+            public String PrintSingleInvoiceUrl { get; set; } = "/DataView/PrintSingleInvoice";
+            public String PrintableInvoicePaperStyle { get; set; } = "POS";
             public bool UserPOSPrinter { get; set; } = false;
             public bool PreloadInvoiceNo { get; set; } = false;
             public string C0401 { get; set; } = "C0401";
