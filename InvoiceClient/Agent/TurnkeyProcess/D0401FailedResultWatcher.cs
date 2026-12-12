@@ -58,15 +58,16 @@ namespace InvoiceClient.Agent.TurnkeyProcess
                     {
                         foreach (var item in dataNo)
                         {
-                            var cancelAllowance = models.GetTable<InvoiceAllowance>()
+                            // D0401 為折讓(G0401)的處理結果：失敗清單須對「折讓本身」記 MIG_E。
+                            // (原本誤抄 D0501：查作廢折讓子文件並記 MIG_C，導致失敗被顯示為成功)
+                            var allowance = models.GetTable<InvoiceAllowance>()
                                     .Where(i => i.AllowanceNumber == item)
                                     .OrderByDescending(i => i.AllowanceID)
-                                    .Select(a => a.InvoiceAllowanceCancellation)
                                     .FirstOrDefault();
 
-                            if (cancelAllowance != null)
+                            if (allowance != null)
                             {
-                                cancelAllowance.Allowance.CDS_Document.ChildDocument.FirstOrDefault()?.CDS_Document.PushLogOnSubmit(models, Naming.InvoiceStepDefinition.MIG_C, Naming.DataProcessStatus.Done);
+                                allowance.CDS_Document.PushLogOnSubmit(models, Naming.InvoiceStepDefinition.MIG_E, Naming.DataProcessStatus.Done);
                                 models.SubmitChanges();
                                 Console.WriteLine($"Allowance Failed:{item}");
                                 continue;

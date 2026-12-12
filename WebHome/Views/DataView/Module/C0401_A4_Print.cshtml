@@ -144,7 +144,7 @@
                     @if (_model.Seller.LogoURL != null)
                     {
                         <div style="text-align:center;">
-                            <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" + _model.Seller.LogoURL))' />
+                            <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@Html.Raw(_model.Seller.LogoURL.GetImageMimeSrc())' />
                         </div>
                     }
                     else

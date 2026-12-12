@@ -53,7 +53,7 @@
     void ShowBody(dynamic po)
     {
         InvoiceItem item = (InvoiceItem)po;
-        <td>@($"{(Naming.TaxTypeDefinition?)item.InvoiceAmountType.TaxType}")</td>
+        <td>@($"{(Naming.TaxTypeDefinition?)item.InvoiceAmountType?.TaxType}")</td>
     }
 
     void ShowFooter(dynamic item)

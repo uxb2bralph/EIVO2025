@@ -21,6 +21,12 @@ namespace ModelCore.InvoiceManagement.InvoiceProcess
         {
             return seller.OrganizationSettings.Any(s => s.Settings == "HybridB2B");
         }
+
+        public static bool EnablePOSPrint(this Organization seller)
+        {
+            return seller.OrganizationSettings.Any(s => s.Settings == "EnablePOSPrint");
+        }
+
         public static bool AllB2B(this Organization seller)
         {
             return seller.OrganizationSettings.Any(s => s.Settings == "AllB2B");

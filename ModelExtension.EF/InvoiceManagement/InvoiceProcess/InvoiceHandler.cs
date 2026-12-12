@@ -1,4 +1,4 @@
-﻿using CommonLib.Core.Utility;
+using CommonLib.Core.Utility;
 using CommonLib.Core.DataWork;
 using CommonLib.Helper;
 using CommonLib.Utility;
@@ -79,6 +79,11 @@ namespace ModelCore.InvoiceManagement.InvoiceProcess
 
                                         handler.PopupNoticeItem(viewModel);
                                     }
+                                }
+                                else
+                                {
+                                    // 原本會靜默跳過（檔案已搬到 MailReady 卻沒有任何記錄），這裡補上警告方便追查。
+                                    Logger.Warn($"郵件通知未寄送:找不到 CDS_Document, DocID={viewModel.DocID}, 檔案={file}");
                                 }
                             }
                             catch (Exception ex)

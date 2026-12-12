@@ -79,7 +79,7 @@
                         <div style="  text-align: left;    margin-left: 20px;    font-size: xx-large;    font-family: serif;font-weight:bolder">
                             @if (_model.Seller.LogoURL != null)
                             {
-                                <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" + _model.Seller.LogoURL))' />
+                                <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@Html.Raw(_model.Seller.LogoURL.GetImageMimeSrc())' />
                             }
                             else
                             {
@@ -95,7 +95,7 @@
                 {
                     height = $"height: {14.5 + tableOffset}cm;";
                     <div class="title">
-                        <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" + _model.Seller.LogoURL))' />
+                        <img id="logo" style="max-width:5.2cm;max-height:1.7cm;" src='@Html.Raw(_model.Seller.LogoURL.GetImageMimeSrc())' />
                     </div>
                 }
                 else

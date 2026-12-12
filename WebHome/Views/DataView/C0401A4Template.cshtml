@@ -28,7 +28,7 @@
 <html>
 <head>
     <title>電子發票系統</title>
-    <link href="@(_viewModel?.HeaderView ?? "../App_Themes/NewPrint/New_eivo.css")" rel="stylesheet" type="text/css" />
+    @((_viewModel?.HeaderView ?? "../App_Themes/NewPrint/New_eivo.css").GetInlineStyle())
     <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
     <style type="text/css">
         div.fspace {

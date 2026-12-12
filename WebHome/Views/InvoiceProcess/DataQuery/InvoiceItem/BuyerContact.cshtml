@@ -53,7 +53,7 @@
     void ShowBody(dynamic po)
     {
         InvoiceItem item = (InvoiceItem)po;
-        <td>@(item.InvoiceBuyer.ContactName)</td>
+        <td>@(item.InvoiceBuyer?.ContactName)</td>
     }
 
     void ShowFooter(dynamic item)

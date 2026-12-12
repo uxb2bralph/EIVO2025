@@ -44,7 +44,7 @@
         <div style="text-align: center;">
             @if (_model.InvoiceAllowanceSeller.Seller.LogoURL != null)
             {
-                <img id="logo" style="width: 200px; height: auto;" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" +_model.InvoiceAllowanceSeller.Seller.LogoURL))' />
+                <img id="logo" style="width: 200px; height: auto;" src='@Html.Raw(_model.InvoiceAllowanceSeller.Seller.LogoURL.GetImageMimeSrc())' />
             }
         </div>
         <div style="width: 50%; float: right;">

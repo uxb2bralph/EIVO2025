@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -179,6 +179,12 @@ namespace WebHome
 
             // 背景工作佇列 + IHostedService，取代 View/Controller 內的 ProcessRequest.Run
             services.AddBackgroundTaskQueue();
+
+            // 郵件佇列派工：週期性觸發 ModelExtension 的 InvoiceHandler.MailDispatcher，
+            // 讓 logs\MailQueue 的 *.json 被搬到 MailReady 並 POST 到 Notification 端點寄送。
+            // 原本只有 EIVOConsole 會啟動派工；WebHome 單獨執行時必須由本服務接手，
+            // 否則「重送開立/作廢通知」只寫檔、永遠不會真正寄送。
+            services.AddHostedService<MailQueueDispatcherService>();
 
             // 發票 / 折讓跨實例匯出匯入（IPortableDataServiceFactory；DbContext 由呼叫端自建）
             ModelCore.Portable.PortableServiceCollectionExtensions.AddPortableDataServices(services);

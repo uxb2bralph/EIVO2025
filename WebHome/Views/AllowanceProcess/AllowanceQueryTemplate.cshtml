@@ -203,7 +203,7 @@
 
                 var $formData = $('input[name="chkItem"]:checked').serializeObject();
                 toArrayField($formData, 'chkItem');
-                $formData.cancellation = $('#queryArea select[name="Cancelled"]').val();
+                $formData.Cancelled = $('#queryArea select[name="Status"]').val() == 'Voided';
 
                 doPost('@Html.Raw(Url.Action("IssueAllowanceNotice", "AllowanceProcess"))', $formData, function (data) {
                     $(data).appendTo($('body')).remove();

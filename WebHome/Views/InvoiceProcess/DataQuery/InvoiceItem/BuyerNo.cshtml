@@ -54,7 +54,7 @@
     {
         InvoiceItem item = (InvoiceItem)po;
         <td>
-            @(item.InvoiceBuyer.IsB2C() ? "" : item.InvoiceBuyer.ReceiptNo)
+            @(item.InvoiceBuyer?.IsB2C() == true ? "" : item.InvoiceBuyer?.ReceiptNo)
         </td>
     }
 

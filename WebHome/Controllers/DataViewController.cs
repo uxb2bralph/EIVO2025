@@ -150,14 +150,14 @@ namespace WebHome.Controllers
             }
 
             ViewResult result = (ViewResult)ShowInvoice(viewModel, queryModel);
-            InvoiceItem item = result.Model as InvoiceItem;
+            InvoiceItem? item = result.Model as InvoiceItem;
             if (item == null)
             {
                 return new EmptyResult { };
             }
 
             this.TempData["viewModel"] = viewModel.JsonStringify();
-            String[] useThermalPOSArgs;
+            String[]? useThermalPOSArgs;
             String pdfFile = await this.CreateContentAsPDFAsync(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
 
             if (pdfFile != null)
@@ -252,21 +252,21 @@ namespace WebHome.Controllers
 
             if (ackDel == true)
             {
-                models.ExecuteCommand("delete DocumentSubscriptionQueue where DocID = {0}", viewModel.DocID);
+                models!.ExecuteCommand("delete DocumentSubscriptionQueue where DocID = {0}", viewModel.DocID);
                 return Json(new { result = true });
             }
             else if (html == true)
             {
-                models.ExecuteCommand("delete DocumentSubscriptionQueue where DocID = {0}", viewModel.DocID);
+                models!.ExecuteCommand("delete DocumentSubscriptionQueue where DocID = {0}", viewModel.DocID);
             }
 
-            var item = models.GetTable<InvoiceItem>().Where(i => i.InvoiceID == viewModel.DocID).FirstOrDefault();
+            var item = models!.GetTable<InvoiceItem>().Where(i => i.InvoiceID == viewModel.DocID).FirstOrDefault();
 
             if (item != null)
             {
                 if (html == true)
                 {
-                    String[] useThermalPOSArgs;
+                    String[]? useThermalPOSArgs;
                     return View(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item);
                 }
                 else
@@ -302,9 +302,9 @@ namespace WebHome.Controllers
             }
             else
             {
-                String[] useThermalPOSArgs;
+                String[]? useThermalPOSArgs;
                 this.TempData["viewModel"] = viewModel.JsonStringify();
-                String pdfFile = await this.CreateContentAsPDFAsync(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
+                String? pdfFile = await this.CreateContentAsPDFAsync(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item, Properties.Settings.Default.SessionTimeoutInMinutes, useThermalPOSArgs);
                 if (pdfFile != null)
                 {
                     if (System.IO.File.Exists(outputFile))
@@ -647,9 +647,25 @@ namespace WebHome.Controllers
                 return Json(new { result = false, message = ModelState.ErrorMessage() });
             }
 
-            viewModel.UseCBEView = true;
-            queryModel.Status = "Review";
-            return ShowInvoice(viewModel, queryModel);
+            ViewResult result = (ViewResult)ShowInvoicePageView(viewModel, queryModel);
+
+            InvoiceItem? item = result.Model as InvoiceItem;
+            if (item == null)
+                return result;
+
+            if (item!.Seller?.EnablePOSPrint() == true)
+            {
+
+            }
+            else
+            {
+                viewModel.UseCBEView = true;
+                queryModel.Status = "Review";
+                viewModel.PaperStyle = "CBE";
+            }
+
+            String[]? useThermalPOSArgs;
+            return View(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item);
         }
 
         public ActionResult ReviewAllowance([FromJsonOrForm] RenderStyleViewModel viewModel, [FromJsonOrForm] InquireInvoiceViewModel queryModel)
@@ -733,11 +749,19 @@ namespace WebHome.Controllers
 
             ViewResult result = (ViewResult)ShowInvoicePageView(viewModel, queryModel);
 
-            InvoiceItem item = result.Model as InvoiceItem;
+            InvoiceItem? item = result.Model as InvoiceItem;
             if (item == null)
                 return result;
 
-            return View("~/Views/DataView/PrintSingleInvoice.cshtml", item);
+            if (item.CDS_Document.IsPrintableInvoice())
+            {
+                String[]? useThermalPOSArgs;
+                return View(GetInvoiceViewPath(item, out useThermalPOSArgs, viewModel.PaperStyle), item);
+            }
+            else
+            {
+                return View("~/Views/DataView/PrintSingleInvoice.cshtml", item);
+            }
         }
 
         [Authorize]

@@ -165,7 +165,7 @@ namespace WebHome.Helper
         {
             return item.InvoiceItem == null
                 ? false
-                : item.InvoiceItem.InvoiceBuyer.IsB2C()
+                : item?.InvoiceItem?.InvoiceBuyer?.IsB2C() == true
                     ? item.InvoiceItem.PrintMark == "Y"
                         || (item.InvoiceItem.PrintMark == "N"
                                 && item.InvoiceItem.InvoiceWinningNumber != null

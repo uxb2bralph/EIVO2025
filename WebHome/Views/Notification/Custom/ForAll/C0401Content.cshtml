@@ -67,7 +67,7 @@
                                                     <td height="25" align="center">
                                                         @if (_model.Seller?.LogoURL != null)
                                                         {
-                                                            <img id="logo" src="@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" +_model.Seller?.LogoURL))" width="180" style="vertical-align:middle" />
+                                                            <img id="logo" src='@Html.Raw(_model.Seller.LogoURL.GetImageMimeSrc())' width="180" style="vertical-align:middle" />
                                                         }
                                                         else
                                                         {

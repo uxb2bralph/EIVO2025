@@ -31,7 +31,7 @@
 <div>
     @if (_model.LogoURL != null)
     {
-        <img id="logo" style="max-width: 200px; height: auto;" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" +_model.LogoURL))' />
+        <img id="logo" style="max-width: 200px; height: auto;" src='@Html.Raw(_model.LogoURL.GetImageMimeSrc())' />
     }
     @if (_model.OrganizationStatus.InvoiceNoticeSetting.CheckNotice(Naming.InvoiceNoticeStatus.UseCustomStyle))
     {

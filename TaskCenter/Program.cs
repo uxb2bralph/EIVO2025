@@ -3,12 +3,13 @@ using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.SpaServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using Microsoft.AspNetCore.SpaServices;
-
 using ModelCore.DataEntity;
 // Add Swagger/OpenAPI usings
 using Swashbuckle.AspNetCore.SwaggerGen;
@@ -20,7 +21,6 @@ using TaskCenter.Core;
 using TaskCenter.Core.Interfaces;
 using TaskCenter.Core.Services;
 using TaskCenter.Properties;
-using Microsoft.IdentityModel.Tokens;
 
 namespace TaskCenter
 {
@@ -31,6 +31,14 @@ namespace TaskCenter
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
             var builder = WebApplication.CreateBuilder(args);
+
+            // WebApplication.CreateBuilder 在 Windows 上預設會掛上 EventLogLoggerProvider，
+            // 嘗試寫入 Windows 事件記錄（來源名稱 ".NET Runtime"）。一般使用者帳號沒有
+            // Application 事件記錄的寫入權限，就會拋出：
+            //   "Cannot open log for source '.NET Runtime'. You may not have write access." (Win32Exception 5 存取被拒)
+            // 這個例外是從 ILogger.Log() 內部拋出的，會一路冒到 Kestrel，變成整個請求 unhandled exception。
+            // 同 WebHome 的修法：直接攔掉 EventLog provider，主控台／除錯視窗的 log 不受影響。
+            builder.Logging.AddFilter<EventLogLoggerProvider>((category, level) => false);
 
             builder.Services.AddMemoryCache();
 

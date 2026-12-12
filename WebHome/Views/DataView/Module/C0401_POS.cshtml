@@ -59,7 +59,7 @@
         @if (_model.Seller.LogoURL != null)
         {
           <div class="eivo__logo">
-            <img id="logo" style="max-width: 193px; max-height: 45px" src='@( ModelExtension.Properties.AppSettings.Default.HostUrl + VirtualPathUtility.ToAbsolute("~/" +_model.Seller.LogoURL))' />
+            <img id="logo" style="max-width: 193px; max-height: 45px" src='@Html.Raw(_model.Seller.LogoURL.GetImageMimeSrc())' />
           </div>
         }
         else

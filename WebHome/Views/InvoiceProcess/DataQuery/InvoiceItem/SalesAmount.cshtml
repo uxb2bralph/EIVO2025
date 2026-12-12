@@ -53,7 +53,7 @@
     void ShowBody(dynamic po)
     {
         InvoiceItem item = (InvoiceItem)po;
-        <td align="right">@(String.Format("{0:##,###,###,##0.## }",item.InvoiceAmountType.SalesAmount))</td>
+        <td align="right">@(String.Format("{0:##,###,###,##0.## }",item.InvoiceAmountType?.SalesAmount))</td>
     }
 
     void ShowFooter(dynamic item)

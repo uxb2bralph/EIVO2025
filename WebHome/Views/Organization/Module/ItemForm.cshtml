@@ -263,16 +263,16 @@
                     <td>
                         <input type="checkbox" value="DisableC0401Template" name="Settings" checked="@(_viewModel.DisableC0401Template)" />停用C0401系統樣板
                     </td>
-                    <th>
+                    <th class="text-nowrap">
                         發票列印樣式<br />
                         熱感紙發票列印樣式<br />
                         折讓單列印樣式
                     </th>
                     <td>
                         <input type="text" class="form-control" name="InvoicePrintView" value='@(_viewModel.InvoicePrintView)'
-                               maxlength="160" /><br />
+                               maxlength="160" />
                         <input type="text" class="form-control" name="C0401POSView" value='@(_viewModel.C0401POSView)'
-                               maxlength="160" /><br />
+                               maxlength="160" />
                         <input type="text" class="form-control" name="AllowancePrintView" value='@(_viewModel.AllowancePrintView)'
                                maxlength="160" />
                     </td>
@@ -285,7 +285,7 @@
                         <input type="text" class="form-control" name="AuthorizationNo" value='@(_viewModel.AuthorizationNo)' />
                     </td>
                     <th>
-                        自動核准列印
+                        <input type="checkbox" value="EnablePOSPrint" name="Settings" checked="@(_viewModel.EnablePOSPrint)" />啟用POS列印
                     </th>
                     <td>
                         <input type="checkbox" value="@($"{true}")" name="EntrustToPrint" @(_viewModel.EntrustToPrint == true ? "checked" : null) />B2B發票買受人可重複列印

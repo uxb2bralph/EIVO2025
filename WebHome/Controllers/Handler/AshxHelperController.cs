@@ -51,7 +51,8 @@ namespace WebHome.Controllers.Handler
         /// 下載匯入用的 Excel 範本，取代舊版 ~/Helper/GetSample.ashx。
         /// </summary>
         /// <param name="data">範本種類：InvoiceBuyer、TrackCode、WinningNo</param>
-        [HttpGet]
+        // 前端 launchDownload / 表單 submit 皆以 POST 呼叫，不可只限 GET
+        [AcceptVerbs("GET", "POST")]
         [Route("Helper/GetSample.ashx")]
         [Route("AshxHelper/GetSample")]
         public async Task<ActionResult> GetSampleAsync(String? data)
@@ -81,7 +82,8 @@ namespace WebHome.Controllers.Handler
                     break;
 
                 default:
-                    return NotFound();
+                    // 明確說明原因，避免瀏覽器只顯示「找不到網頁」而誤判為路由/部署問題
+                    return BadRequest("請指定範本種類 data=InvoiceBuyer | TrackCode | WinningNo");
             }
 
             return new EmptyResult { };

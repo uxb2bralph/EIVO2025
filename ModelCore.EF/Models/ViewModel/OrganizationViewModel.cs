@@ -81,6 +81,8 @@ namespace ModelCore.Models.ViewModel
         [JsonIgnore]
         public bool HybridB2B => Settings != null && Settings.Contains("HybridB2B");
         [JsonIgnore]
+        public bool EnablePOSPrint => Settings != null && Settings.Contains("EnablePOSPrint");
+        [JsonIgnore]
         public bool AllB2B => Settings != null && Settings.Contains("AllB2B");
         [JsonIgnore]
         public bool InvoiceNotUploadedAlert => Settings != null && Settings.Contains("InvoiceNotUploadedAlert");
