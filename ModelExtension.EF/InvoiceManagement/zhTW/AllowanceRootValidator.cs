@@ -242,8 +242,16 @@ namespace ModelCore.InvoiceManagement.zhTW
                     .Where(p => p.No == i.OriginalSequenceNumber).FirstOrDefault();
                 if (invProductItem != null)
                 {
-                    allowanceItem.ItemID = invProductItem.ItemID;
+                    //原發票品項應寫入 ProductItemID；ItemID 是折讓品項自身的主鍵
+                    allowanceItem.ProductItemID = invProductItem.ItemID;
                 }
+
+                //折讓品項對應原發票的沖帳紀錄(Status = 1 有效)；ItemID 由 EF 於新增品項後回填
+                allowanceItem.InvoiceAllowanceAccounting.Add(new InvoiceAllowanceAccounting
+                {
+                    InvoiceID = originalInvoice.InvoiceID,
+                    Status = 1,
+                });
 
                 productItems.Add(allowanceItem);
 

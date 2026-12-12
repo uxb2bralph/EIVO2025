@@ -145,6 +145,13 @@ namespace ModelCore.InvoiceManagement.Validator
 
             };
 
+            //折讓品項對應原發票的沖帳紀錄(Status = 1 有效)；ItemID 由 EF 於新增品項後回填
+            allowanceItem.InvoiceAllowanceAccounting.Add(new InvoiceAllowanceAccounting
+            {
+                InvoiceID = originalInvoice.InvoiceID,
+                Status = 1,
+            });
+
             if (originalInvoice.InvoiceAmountType.TaxAmount > 0)
             {
                 allowanceItem.Amount = originalInvoice.InvoiceAmountType.SalesAmount;

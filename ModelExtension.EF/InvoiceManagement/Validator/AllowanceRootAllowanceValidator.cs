@@ -362,6 +362,14 @@ namespace ModelCore.InvoiceManagement.Validator
                     Tax = i.Tax,
                 };
 
+                //折讓品項對應原發票的沖帳紀錄：ItemID 由 EF 於新增品項後經導覽屬性回填
+                //Status = 1 表示有效紀錄(可折讓金額計算排除 Status = 0)
+                allowanceItem.InvoiceAllowanceAccounting.Add(new InvoiceAllowanceAccounting
+                {
+                    InvoiceID = originalInvoice.InvoiceID,
+                    Status = 1,
+                });
+
                 var invProductItem = models.GetTable<InvoiceItem>().Where(v => v.InvoiceID == originalInvoice.InvoiceID)
                     .SelectMany(v => v.Product.SelectMany(p => p.InvoiceProductItem))
                     .Where(t => t.No == i.OriginalSequenceNumber).FirstOrDefault();

@@ -139,6 +139,17 @@ namespace ModelCore.InvoiceManagement
             if (invItem != null)
             {
                 checkAmountValue(item, invItem);
+
+                //折讓品項對應原發票的沖帳紀錄(Status = 1 有效)；ItemID 由 EF 於新增品項後回填
+                foreach (var allowanceItem in item.Entity.InvoiceAllowanceDetails)
+                {
+                    allowanceItem.InvoiceAllowanceAccounting.Add(new InvoiceAllowanceAccounting
+                    {
+                        InvoiceID = invItem.InvoiceID,
+                        Status = 1,
+                    });
+                }
+
                 item.Entity.CDS_Document.ProcessType = invItem!.CDS_Document.ProcessType == (int)Naming.InvoiceProcessType.A0101
                                     ? (int)Naming.InvoiceProcessType.B0101
                                     : (int)Naming.InvoiceProcessType.G0401;

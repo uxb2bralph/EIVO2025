@@ -639,22 +639,40 @@ namespace ModelCore.Portable
             foreach (var t in d.Items)
             {
                 int? productItemId = null;
+                int? itemInvoiceId = null;
                 if (t.ProductItemInvoice != null && t.ProductItemNo.HasValue)
                 {
                     var inv = MatchInvoice(invoiceLookup, t.ProductItemInvoice);
+                    itemInvoiceId = inv;
                     if (inv.HasValue && productItemLookup.TryGetValue((inv.Value, t.ProductItemNo.Value), out var pid))
                         productItemId = pid;
                     else
                         unresolvedItems++;
                 }
-                item.InvoiceAllowanceDetails.Add(new InvoiceAllowanceItem
+                var allowanceItem = new InvoiceAllowanceItem
                 {
                     No = t.No, InvoiceNo = t.InvoiceNo, InvoiceDate = t.InvoiceDate, Piece = t.Piece, Piece2 = t.Piece2,
                     PieceUnit = t.PieceUnit, PieceUnit2 = t.PieceUnit2, Amount = t.Amount, Amount2 = t.Amount2, Tax = t.Tax,
                     UnitCost = t.UnitCost, UnitCost2 = t.UnitCost2, ItemNo = t.ItemNo, OriginalSequenceNo = t.OriginalSequenceNo,
                     OriginalDescription = t.OriginalDescription, TaxType = t.TaxType, Remark = t.Remark,
                     ProductItemID = productItemId,
-                });
+                };
+
+                //折讓品項對應原發票的沖帳紀錄(Status = 1 有效)：原發票優先取品項所屬發票，
+                //否則品項發票號碼與折讓主檔原發票相同時沿用主檔 InvoiceID；皆無法對應則不建立
+                itemInvoiceId ??= invoiceId.HasValue && d.Invoice != null && t.InvoiceNo == $"{d.Invoice.TrackCode}{d.Invoice.No}"
+                    ? invoiceId
+                    : null;
+                if (itemInvoiceId.HasValue)
+                {
+                    allowanceItem.InvoiceAllowanceAccounting.Add(new InvoiceAllowanceAccounting
+                    {
+                        InvoiceID = itemInvoiceId.Value,
+                        Status = 1,
+                    });
+                }
+
+                item.InvoiceAllowanceDetails.Add(allowanceItem);
             }
             if (unresolvedItems > 0)
                 warnings.Add($"{unresolvedItems} 筆折讓品項找不到原發票品項，ProductItemID 保留空值。");
