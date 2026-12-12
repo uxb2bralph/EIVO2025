@@ -63,7 +63,8 @@
     void ShowFooter(dynamic item)
     {
         IQueryable<InvoiceItem> items = (IQueryable<InvoiceItem>)item;
-        <td colspan="25">
+        @*依實際載入的欄位數跨欄(扣除本身不輸出表頭的 QuerySummary)，避免增減欄位或角色差異時寫死數字對不齊*@
+        <td colspan="@(Math.Max(1, (_viewModel?.DataColumns?.Count ?? 26) - 1))">
             @if (_viewModel?.CurrencySummary == true)
             {
                 @*原本 GroupBy(...).ToList() 會把符合條件的每一筆發票整列載入記憶體，

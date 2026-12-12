@@ -1,0 +1,76 @@
+
+@using System.IO
+@using System.Linq.Expressions
+
+@using WebHome.Helper
+@using WebHome.Models
+@using WebHome.Models.ViewModel
+@using ModelCore.Models.ViewModel
+@using WebHome.Controllers
+@using ModelCore.DataEntity
+@using ModelCore.Helper
+@using ModelCore.Locale
+@using CommonLib.Core.Utility
+@using CommonLib.Utility
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@using Microsoft.AspNetCore.Mvc.Razor
+
+@functions
+{
+    ModelSource<InvoiceItem> models;
+}
+@{
+
+    ModelStateDictionary _modelState;
+    _modelState = (ModelStateDictionary)ViewBag.ModelState;
+    models = (ModelSource<InvoiceItem>)ViewContext.HttpContext.Items["Models"]!;
+}
+@{
+    QueryViewModel _viewModel = ViewBag.ViewModel as QueryViewModel;
+    _viewModel.DataColumns.Add(new QueryResultDataColumnHelper
+    {
+        ShowHeader = item => BuildHelperResult(ShowHeader, item),
+        ShowBody = item => BuildHelperResult(ShowBody, item),
+        ShowFooter = item => BuildHelperResult(ShowFooter, item)
+    });
+}
+
+@functions
+{
+    HelperResult BuildHelperResult(Action<dynamic> action, dynamic item)
+    {
+        return new HelperResult(async (writer) =>
+        {
+            var original = ViewContext.Writer;
+            ViewContext.Writer = writer;
+            action(item);
+            await writer.WriteAsync("");
+            ViewContext.Writer = original;
+        });
+    }
+
+    void ShowHeader(dynamic item)
+    {
+        @*計算欄位，無對應資料行可排序*@
+        <th aria-sort="other">可折讓金額</th>
+    }
+
+    void ShowBody(dynamic po)
+    {
+        InvoiceItem item = (InvoiceItem)po;
+        //可折讓金額 = 含稅金額 - 稅額 - 已折讓金額(InvoiceAllowanceAccounting 對應折讓品項金額合計)
+        //已折讓金額以 SQL SUM 直接彙總，避免逐列 lazy load 整個折讓品項集合
+        decimal allowedAmount = models.GetTable<InvoiceAllowanceAccounting>()
+            .Where(a => a.InvoiceID == item.InvoiceID)
+            //只扣有效紀錄：排除 Status = 0；Status 為 null 視為有效
+            .Where(a => a.Status == null || a.Status != 0)
+            .Sum(a => a.Item.Amount) ?? 0m;
+        decimal? allowableAmount = item.InvoiceAmountType == null
+            ? (decimal?)null
+            : (item.InvoiceAmountType.TotalAmount ?? 0m) - (item.InvoiceAmountType.TaxAmount ?? 0m) - allowedAmount;
+        <td align="right">@(String.Format("{0:##,###,###,##0.## }", allowableAmount))</td>
+    }
+
+    void ShowFooter(dynamic item)
+    { }
+}
