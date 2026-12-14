@@ -141,13 +141,43 @@ namespace ModelCore.InvoiceManagement.Validator
         {
             _productItems = new List<InvoiceAllowanceItem>();
             InvoiceItem? originalInvoice = null;
-            // 先具現化：下方巢狀 foreach 於列舉期間會延遲載入 p.InvoiceAllowanceItem/p.Product 等導覽屬性，
-            // 若 productItems 維持未關閉 reader 的 IQueryable 將與之衝突
-            var productItems = models.GetTable<InvoiceItem>().Where(i => i.InvoiceCancellation == null)
+
+            // GoogleId 為比對原發票的依據；為 null 時 EF 會翻成 CustomerID IS NULL 而誤配其他買受人
+            _allowanceItem.GoogleId = _allowanceItem.GoogleId.GetEfficientString();
+            if (_allowanceItem.GoogleId == null)
+            {
+                return new Exception(MessageResources.AlertGoogleId);
+            }
+
+            if (_allowanceItem.AllowanceItem == null || _allowanceItem.AllowanceItem.Length == 0)
+            {
+                return new Exception("Allowance items not exist，TAG：<AllowanceItem/>");
+            }
+
+            // 於 SQL 端一次算出各原品項的可折讓餘額（排除已作廢折讓），再具現化，
+            // 避免逐筆延遲載入 InvoiceAllowanceItem 的 N+1 以及與未關閉 reader 衝突
+            var candidates = models.GetTable<InvoiceItem>().Where(i => i.InvoiceCancellation == null)
                     .Where(i => i.SellerID == _seller!.CompanyID)
                     .Where(b => b.InvoiceBuyer != null && b.InvoiceBuyer.CustomerID == _allowanceItem.GoogleId)
-                    .SelectMany(d => d.Product.SelectMany(p => p.InvoiceProductItem))
+                    .SelectMany(d => d.Product.SelectMany(p => p.InvoiceProductItem
+                        .Select(t => new
+                        {
+                            d.InvoiceID,
+                            t.ProductID,
+                            t.ItemID,
+                            t.No,
+                            Remaining = (t.CostAmount ?? 0)
+                                - (t.InvoiceAllowanceItem
+                                    .Where(a => a.Allowance.All(x => x.InvoiceAllowanceCancellation == null))
+                                    .Sum(a => a.Amount) ?? 0),
+                        })))
+                    .OrderByDescending(c => c.ProductID)
+                    .ThenBy(c => c.ItemID)
                     .ToList();
+
+            // 本張折讓單內已分配到各原品項的金額（尚未存檔，DB 端餘額看不到）
+            var allocated = new Dictionary<int, decimal>();
+            var invoiceCache = new Dictionary<int, InvoiceItem>();
 
             _allowanceItem.TaxAmount = 0;
             _allowanceItem.TotalAmount = 0;
@@ -159,36 +189,38 @@ namespace ModelCore.InvoiceManagement.Validator
                     return new Exception(String.Format(MessageResources.AlertAllowance_TaxType, i.TaxType));
                 }
 
-                i.OriginalDescription = i.OriginalDescription.GetEfficientString();
-                InvoiceProduct? item = null;
-                InvoiceProductItem? prodItem = null;
-                //foreach (var p in productItems.Where(p => p.Brief == i.OriginalDescription).OrderByDescending(d => d.ProductID))
-                foreach (var p in productItems.OrderByDescending(d => d.ProductID))
+                //折讓金額須大於 0；否則 Remaining >= Amount 對已折完的原品項也成立
+                if (i.Amount <= 0)
                 {
-                    var totalCost = (p.CostAmount ?? 0)
-                            - ((p.InvoiceAllowanceItem.Sum(a => a.Amount)) ?? 0);
-                    if (totalCost >= i.Amount)
-                    {
-                        item = p.Product;
-                        prodItem = p;
-                        break;
-                    }
+                    return new Exception(String.Format(MessageResources.InvalidCostAmount, i.Amount));
                 }
 
-                if (item == null)
+                i.OriginalDescription = i.OriginalDescription.GetEfficientString();
+                //依原品名比對（Brief == OriginalDescription）目前停用，僅依可折讓餘額挑選
+                var prodItem = candidates.FirstOrDefault(c =>
+                    c.Remaining - allocated.GetValueOrDefault(c.ItemID) >= i.Amount);
+
+                if (prodItem == null)
                 {
                     return new InvoiceNotFoundException(String.Format(MessageResources.InvalidAllowance_NoInvoiceData, i.OriginalDescription));
                 }
 
-                originalInvoice = item!.Invoice.First();
+                allocated[prodItem.ItemID] = allocated.GetValueOrDefault(prodItem.ItemID) + i.Amount;
+
+                if (!invoiceCache.TryGetValue(prodItem.InvoiceID, out originalInvoice))
+                {
+                    originalInvoice = models.GetTable<InvoiceItem>().First(v => v.InvoiceID == prodItem.InvoiceID);
+                    invoiceCache[prodItem.InvoiceID] = originalInvoice;
+                }
                 if (_allowanceItem.BuyerId != originalInvoice!.InvoiceBuyer?.ReceiptNo)
                 {
                     return new Exception(String.Format(MessageResources.InvalidBuyerId, _allowanceItem.BuyerId));
                 }
 
-                if (_allowanceDate.AddDays(1) < originalInvoice.InvoiceDate)
+                //折讓日期不可早於原發票日期：早於時調整為發票次日（以日期比較，忽略發票時間部分）
+                if (originalInvoice.InvoiceDate.HasValue && _allowanceDate < originalInvoice.InvoiceDate.Value.Date)
                 {
-                    _allowanceDate = originalInvoice.InvoiceDate.Value.AddDays(1);
+                    _allowanceDate = originalInvoice.InvoiceDate.Value.Date.AddDays(1);
                 }
 
                 _allowanceItem.TotalAmount += i.Amount;

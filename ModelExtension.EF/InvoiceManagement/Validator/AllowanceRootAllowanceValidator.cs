@@ -341,9 +341,10 @@ namespace ModelCore.InvoiceManagement.Validator
                     return new Exception(String.Format(MessageResources.AlertAllowance_TaxType, i.TaxType));
                 }
 
-                if (_allowanceDate.AddDays(1) < originalInvoice.InvoiceDate)
+                //折讓日期不可早於原發票日期：早於時調整為發票次日（以日期比較，忽略發票時間部分）
+                if (originalInvoice.InvoiceDate.HasValue && _allowanceDate < originalInvoice.InvoiceDate.Value.Date)
                 {
-                    _allowanceDate = originalInvoice.InvoiceDate.Value.AddDays(1);
+                    _allowanceDate = originalInvoice.InvoiceDate.Value.Date.AddDays(1);
                 }
 
                 var allowanceItem = new InvoiceAllowanceItem
