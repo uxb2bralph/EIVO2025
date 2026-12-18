@@ -141,7 +141,7 @@ namespace TaskCenter.Core.DTOs
         /// <summary>
         /// 字串型設定旗標（對應舊版表單 name="Settings" 複選），
         /// 例如 DisableC0401Template、ForcedAuditNo、IgnoreDuplicatedNo、InvoiceExchange、
-        /// AllB2B、SendAllowanceMIGManually、InvoiceNotUploadedAlert、HybridB2B、EnablePOSPrint。
+        /// AllB2B、SendAllowanceMIGManually、InvoiceNotUploadedAlert、HybridB2B、EnablePOSPrint、EnableCustomization（客製化營業人，如 Triumph）。
         /// </summary>
         [JsonPropertyName("settings")]
         public string[]? Settings { get; set; }

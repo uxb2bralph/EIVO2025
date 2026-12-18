@@ -27,6 +27,14 @@ namespace ModelCore.InvoiceManagement.InvoiceProcess
             return seller.OrganizationSettings.Any(s => s.Settings == "EnablePOSPrint");
         }
 
+        /// <summary>
+        /// 是否為客製化營業人（例如 Triumph），走專屬客製流程。
+        /// </summary>
+        public static bool EnableCustomization(this Organization seller)
+        {
+            return seller.OrganizationSettings.Any(s => s.Settings == "EnableCustomization");
+        }
+
         public static bool AllB2B(this Organization seller)
         {
             return seller.OrganizationSettings.Any(s => s.Settings == "AllB2B");

@@ -276,6 +276,7 @@ function onSubmit() {
         <label class="check"><input v-model="form.downloadDispatch" type="checkbox" />設定接收MIG</label>
         <label class="check"><input v-model="form.settings" type="checkbox" value="SendAllowanceMIGManually" />手動傳送折讓單MIG</label>
         <label class="check"><input v-model="form.settings" type="checkbox" value="InvoiceNotUploadedAlert" />通知發票未傳送</label>
+        <label class="check"><input v-model="form.settings" type="checkbox" value="EnableCustomization" />客製化營業人</label>
       </div>
     </section>
 

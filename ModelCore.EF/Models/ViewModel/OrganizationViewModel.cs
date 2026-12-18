@@ -82,6 +82,11 @@ namespace ModelCore.Models.ViewModel
         public bool HybridB2B => Settings != null && Settings.Contains("HybridB2B");
         [JsonIgnore]
         public bool EnablePOSPrint => Settings != null && Settings.Contains("EnablePOSPrint");
+        /// <summary>
+        /// 標記為客製化營業人（例如 Triumph），走專屬客製流程。
+        /// </summary>
+        [JsonIgnore]
+        public bool EnableCustomization => Settings != null && Settings.Contains("EnableCustomization");
         [JsonIgnore]
         public bool AllB2B => Settings != null && Settings.Contains("AllB2B");
         [JsonIgnore]
