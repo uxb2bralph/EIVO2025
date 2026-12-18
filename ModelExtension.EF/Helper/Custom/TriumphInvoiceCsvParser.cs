@@ -48,7 +48,7 @@ namespace ModelCore.Helper.Custom
             string? mainRemark = row.Text(M_MainRemark, "總備註", 200);
             string? customerNumber = row.Text(M_CustomerNumber, "買方客戶編號", 20);
             string? currency = row.Text(M_Currency, "幣別", 3);
-            ReadIndicator(row, M_Indicator, record);
+            string? indicator = ReadIndicator(row, M_Indicator, record);
 
             Keep(record, "ZeroTaxRateReason", row.Text(M_ZeroTaxRateReason, "零稅率原因", 2));
             Keep(record, "RelateNumber", row.Text(M_RelateNumber, "相關號碼", 20));
@@ -88,6 +88,8 @@ namespace ModelCore.Helper.Custom
                 MainRemark = mainRemark,
                 CustomerID = customerNumber,
                 Currency = currency,
+                // 分流註記存入自訂欄位，經 InvoiceItemExtension.ProjectNo 落地，供後續分流（例如 OT 不送財政部）判斷
+                CustomerDefined = new InvoiceRootInvoiceCustomerDefined { ProjectNo = indicator },
                 LineNo = record.Index,
                 LineNoSpecified = true,
             };
