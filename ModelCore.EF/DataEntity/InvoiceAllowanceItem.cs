@@ -45,5 +45,7 @@ public partial class InvoiceAllowanceItem
 
     public virtual InvoiceProductItem? ProductItem { get; set; }
 
+    public virtual ICollection<InvoiceAllowanceAccounting> InvoiceAllowanceAccounting { get; set; } = new List<InvoiceAllowanceAccounting>();
+
     public virtual ICollection<InvoiceAllowance> Allowance { get; set; } = new List<InvoiceAllowance>();
 }

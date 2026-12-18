@@ -101,6 +101,8 @@ public partial class ApplicationDbContext : DbContext
 
     public virtual DbSet<InvoiceAllowanceBuyer> InvoiceAllowanceBuyer { get; set; }
 
+    public virtual DbSet<InvoiceAllowanceAccounting> InvoiceAllowanceAccounting { get; set; }
+
     public virtual DbSet<InvoiceAllowanceCancellation> InvoiceAllowanceCancellation { get; set; }
 
     public virtual DbSet<InvoiceAllowanceItem> InvoiceAllowanceItem { get; set; }
@@ -1147,6 +1149,22 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(d => d.Allowance).WithOne(p => p.InvoiceAllowanceCancellation)
                 .HasForeignKey<InvoiceAllowanceCancellation>(d => d.AllowanceID)
                 .HasConstraintName("FK_InvoiceAllowanceCancellation_InvoiceAllowance");
+        });
+
+        modelBuilder.Entity<InvoiceAllowanceAccounting>(entity =>
+        {
+            entity.HasKey(e => new { e.InvoiceID, e.ItemID });
+
+            entity.Property(e => e.InvoiceID).HasComment("Primary Key");
+
+            entity.HasOne(d => d.Invoice).WithMany(p => p.InvoiceAllowanceAccounting)
+                .HasForeignKey(d => d.InvoiceID)
+                .HasConstraintName("FK_InvoiceAllowanceAccounting_InvoiceItem");
+
+            entity.HasOne(d => d.Item).WithMany(p => p.InvoiceAllowanceAccounting)
+                .HasForeignKey(d => d.ItemID)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_InvoiceAllowanceAccounting_InvoiceAllowanceItem");
         });
 
         modelBuilder.Entity<InvoiceAllowanceItem>(entity =>

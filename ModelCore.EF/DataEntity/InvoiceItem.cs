@@ -137,6 +137,8 @@ public partial class InvoiceItem
 
     public virtual ICollection<InvoiceAllowance> InvoiceAllowance { get; set; } = new List<InvoiceAllowance>();
 
+    public virtual ICollection<InvoiceAllowanceAccounting> InvoiceAllowanceAccounting { get; set; } = new List<InvoiceAllowanceAccounting>();
+
     public virtual InvoiceAmountType? InvoiceAmountType { get; set; }
 
     public virtual InvoiceBuyer? InvoiceBuyer { get; set; }
