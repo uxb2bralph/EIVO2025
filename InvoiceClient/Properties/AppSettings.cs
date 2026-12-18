@@ -152,6 +152,8 @@ namespace InvoiceClient.Properties
         public string InvoiceClient_WS_Invoice_eInvoiceServiceClient { get; set; } = "http://localhost:5000/api/InvoiceService";
         public LocalSettings? TurnkeyCSVSettings { get; set; }
         public LocalSettings? TurnkeyExchangeCSVSettings { get; set; }
+        /// <summary>Triumph CSV（介面規格 v7）各類資料夾名稱，供 TriumphCSVTransferManager 使用。</summary>
+        public LocalSettings? TriumphCSVSettings { get; set; }
         public AllowancePDFGeneratorSettings? AllowancePDFGeneratorSettings { get; set; }
         /// <summary>
         /// SftpResourceInspector 的 SFTP 下載來源，可設定多組。
