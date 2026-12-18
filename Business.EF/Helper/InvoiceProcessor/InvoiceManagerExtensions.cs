@@ -6,6 +6,7 @@ using ModelCore.DataEntity;
 using ModelCore.Helper;
 using ModelCore.InvoiceManagement;
 using ModelCore.InvoiceManagement.ErrorHandle;
+using ModelCore.InvoiceManagement.InvoiceProcess;
 using ModelCore.Locale;
 using ModelCore.Schema.EIVO;
 using ModelCore.Schema.TXN;
@@ -235,7 +236,97 @@ namespace Business.Helper.InvoiceProcessor
                 }
             }
 
+            ApplyCustomization(token, invoice, items, models.EventItems, automation);
             result.Automation = automation.ToArray();
+        }
+
+        /// <summary>
+        /// 客製化營業人（<see cref="InvoiceProcessExtensions.EnableCustomization"/>，例如 Triumph）的開立發票回覆調整：
+        /// 成功筆補上 SAP 四欄①②（<see cref="AutomationItemInvoice.OriginalReference"/>、<see cref="AutomationItemInvoice.SapBilling"/>，皆為本筆 SAP 單據號碼），
+        /// 補齊 DataNumber、發票日期與時間（一般開立的回覆原本沒有），並依請求檔順序（ItemIndex）排列。
+        /// 非客製化營業人完全不調整：先列失敗、再列成功，欄位維持原樣。
+        /// </summary>
+        /// <param name="failures">失敗筆，key 為請求檔中的索引；<paramref name="automation"/> 前 <c>failures.Count</c> 筆即依此列舉順序加入。</param>
+        /// <param name="succeeded">成功筆；<paramref name="automation"/> 接在失敗筆之後，依此順序加入。</param>
+        private static void ApplyCustomization(OrganizationToken token, InvoiceRoot invoice, Dictionary<int, Exception> failures, IList<InvoiceItem>? succeeded, List<AutomationItem> automation)
+        {
+            if (token.Company?.EnableCustomization() != true || invoice?.Invoice == null)
+            {
+                return;
+            }
+
+            // 成功筆以發票號碼（一般開立）或 SAP 單據號碼（自動配號）對回請求檔索引
+            var pending = new Dictionary<string, Queue<int>>();
+            void enqueue(string? key, int index)
+            {
+                if (String.IsNullOrEmpty(key))
+                {
+                    return;
+                }
+                if (!pending.TryGetValue(key, out var queue))
+                {
+                    pending[key] = queue = new Queue<int>();
+                }
+                queue.Enqueue(index);
+            }
+
+            for (int index = 0; index < invoice.Invoice.Length; index++)
+            {
+                if (failures.ContainsKey(index))
+                {
+                    continue;
+                }
+                enqueue($"I:{invoice.Invoice[index].InvoiceNumber}", index);
+                enqueue($"D:{invoice.Invoice[index].DataNumber}", index);
+            }
+
+            int? dequeue(string? key)
+            {
+                return key != null && pending.TryGetValue(key, out var queue) && queue.Count > 0 ? queue.Dequeue() : (int?)null;
+            }
+
+            var failedKeys = failures.Keys.ToList();
+            var ordered = automation.Select((item, position) =>
+            {
+                int index;
+                if (position < failedKeys.Count)
+                {
+                    index = failedKeys[position];
+                    if (item.Invoice != null)
+                    {
+                        item.Invoice.DataNumber ??= invoice.Invoice[index].DataNumber;
+                    }
+                }
+                else
+                {
+                    var data = item.Invoice;
+                    int successPosition = position - failedKeys.Count;
+                    if (data != null && succeeded != null && successPosition < succeeded.Count)
+                    {
+                        var source = succeeded[successPosition];
+                        data.DataNumber ??= source.InvoicePurchaseOrder?.OrderNo;
+                        data.InvoiceDate ??= String.Format("{0:yyyy/MM/dd}", source.InvoiceDate);
+                        data.InvoiceTime ??= String.Format("{0:HH:mm:ss}", source.InvoiceDate);
+                    }
+                    index = dequeue(String.IsNullOrEmpty(data?.InvoiceNumber) ? null : $"I:{data!.InvoiceNumber}")
+                        ?? dequeue(String.IsNullOrEmpty(data?.DataNumber) ? null : $"D:{data!.DataNumber}")
+                        ?? int.MaxValue;
+
+                    if (data != null)
+                    {
+                        data.OriginalReference = data.DataNumber;
+                        data.SapBilling = data.DataNumber;
+                    }
+                }
+                return (index, position, item);
+            })
+            .OrderBy(t => t.index)
+            .ThenBy(t => t.position)
+            .Select(t => t.item)
+            .ToList();
+
+            automation.Clear();
+            automation.AddRange(ordered);
         }
 
         private static void UploadInvoiceCore(this InvoiceManagerV2 models, Root result, OrganizationToken token, InvoiceRoot invoice)
@@ -321,6 +412,7 @@ namespace Business.Helper.InvoiceProcessor
                 }
             }
 
+            ApplyCustomization(token, invoice, items, models.EventItems, automation);
             result.Automation = automation.ToArray();
 
         }

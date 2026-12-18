@@ -111,6 +111,12 @@ namespace ModelCore.Schema.TXN {
         
         /// <remarks/>
         public string InvoicePdf;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄①原發票參照。標籤名稱待 SYSTEX 確認。</remarks>
+        public string OriginalReference;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄②當次 SAP Billing。標籤名稱待 SYSTEX 確認。</remarks>
+        public string SapBilling;
     }
     
     /// <remarks/>
