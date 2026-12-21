@@ -48,12 +48,14 @@ namespace ModelCore.InvoiceManagement.zhTW
                     return new MarkToRetryException(String.Format("發票號碼不存在:{0}", invItem.CancelInvoiceNumber));
                 }
             }
-            else
+            else if (invItem.CancelDataNumber != null)
             {
+                // 未給發票號碼時，以原發票單據號碼（Data number，存於 InvoicePurchaseOrder.OrderNo）在同一開立人下反查原發票
                 invoice = mgr.GetTable<InvoicePurchaseOrder>()
                             .Where(p => p.OrderNo == invItem.CancelDataNumber)
                             .Select(p => p.Invoice)
                             .Where(i => i.Seller!.ReceiptNo == invItem.SellerId)
+                            .OrderByDescending(i => i.InvoiceID)
                             .FirstOrDefault();
 
                 if (invoice == null)
@@ -62,6 +64,14 @@ namespace ModelCore.InvoiceManagement.zhTW
                 }
 
             }
+            else
+            {
+                return new Exception("作廢發票號碼與原發票單據號碼(Data number)不可同時空白，TAG：< CancelInvoiceNumber />、< CancelDataNumber />");
+            }
+
+            // 實際被作廢的發票號碼；以 Data number 反查時 CancelInvoiceNumber 為空，訊息與折讓檢查改用此值
+            String invoiceNo = invoice.TrackCode + invoice.No;
+            String invoiceLabel = invItem.CancelInvoiceNumber ?? String.Format("{0}(Data number:{1})", invoiceNo, invItem.CancelDataNumber);
 
             //if (String.IsNullOrEmpty(invItem.InvoiceDate) || !DateTime.TryParseExact(invItem.InvoiceDate, "yyyy/MM/dd", CultureInfo.CurrentCulture, DateTimeStyles.None, out DateTime invoiceDate))
             //{
@@ -81,7 +91,7 @@ namespace ModelCore.InvoiceManagement.zhTW
             var sellerID = invoice.SellerID;
             if (owner != null && sellerID != owner.CompanyID && !mgr.GetTable<InvoiceIssuerAgent>().Any(a => a.AgentID == owner.CompanyID && a.IssuerID == sellerID))
             {
-                return new Exception(String.Format("作廢之發票非原發票開立人,發票號碼:{0}", invItem.CancelInvoiceNumber));
+                return new Exception(String.Format("作廢之發票非原發票開立人,發票號碼:{0}", invoiceLabel));
             }
 
             if (invoice.InvoiceCancellation != null)
@@ -93,7 +103,7 @@ namespace ModelCore.InvoiceManagement.zhTW
                 }
                 else
                 {
-                    return new Exception(String.Format("作廢發票已存在,發票號碼:{0}", invItem.CancelInvoiceNumber));
+                    return new Exception(String.Format("作廢發票已存在,發票號碼:{0}", invoiceLabel));
                 }   
             }
 
@@ -108,7 +118,7 @@ namespace ModelCore.InvoiceManagement.zhTW
             }
 
             var allowances = mgr.GetTable<InvoiceAllowanceItem>()
-                .Where(a => a.InvoiceNo == invItem.CancelInvoiceNumber)
+                .Where(a => a.InvoiceNo == invoiceNo)
                 .SelectMany(a => a.Allowance)
                 .Where(a => a.InvoiceAllowanceSeller != null && a.InvoiceAllowanceSeller.SellerID == sellerID)
                 .Where(a => a.InvoiceAllowanceCancellation == null)
@@ -116,7 +126,7 @@ namespace ModelCore.InvoiceManagement.zhTW
 
             if (allowances.Any())
             {
-                return new Exception(String.Format("欲作廢之發票已開立折讓,發票號碼:{0}", invItem.CancelInvoiceNumber));
+                return new Exception(String.Format("欲作廢之發票已開立折讓,發票號碼:{0}", invoiceLabel));
             }
 
             //if (String.IsNullOrEmpty(invItem.CancelTime))

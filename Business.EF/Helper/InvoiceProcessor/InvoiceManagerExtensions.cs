@@ -489,7 +489,8 @@ namespace Business.Helper.InvoiceProcessor
                     InvoiceNo =
                     items.Select(d => new RootResponseInvoiceNo
                     {
-                        Value = item.CancelInvoice[d.Key].CancelInvoiceNumber,
+                        // 以原發票單據號碼(Data number)作廢時沒有發票號碼，改回覆 Data number 供對帳
+                        Value = item.CancelInvoice[d.Key].CancelInvoiceNumber ?? item.CancelInvoice[d.Key].CancelDataNumber,
                         Description = d.Value.Message,
                         ItemIndexSpecified = true,
                         ItemIndex = d.Key,
@@ -503,7 +504,7 @@ namespace Business.Helper.InvoiceProcessor
                     Status = 0,
                     CancelInvoice = new AutomationItemCancelInvoice
                     {
-                        CancelInvoiceNumber = item.CancelInvoice[d.Key].CancelInvoiceNumber,
+                        CancelInvoiceNumber = item.CancelInvoice[d.Key].CancelInvoiceNumber ?? item.CancelInvoice[d.Key].CancelDataNumber,
                         SellerId = item.CancelInvoice[d.Key].SellerId
                     }
                 }));
