@@ -1380,6 +1380,12 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.CancellationNo)
                 .HasMaxLength(16)
                 .HasComment("作廢發票號碼");
+            entity.Property(e => e.Indicator)
+                .HasMaxLength(64)
+                .HasComment("分流註記（Triumph 作廢發票 CSV 第10欄 INDICATOR）");
+            entity.Property(e => e.OrderNo)
+                .HasMaxLength(64)
+                .HasComment("作廢單據號碼（Triumph 作廢發票 CSV 第11欄 Data_ID，當次 SAP 作廢單號）");
             entity.Property(e => e.Remark)
                 .HasMaxLength(256)
                 .HasComment("作廢備註\r\n作廢發票時必填，填寫作廢原因");

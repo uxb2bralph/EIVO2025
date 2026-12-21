@@ -32,6 +32,16 @@ public partial class InvoiceCancellation
     /// </summary>
     public string? Remark { get; set; }
 
+    /// <summary>
+    /// 分流註記（Triumph 作廢發票 CSV 第10欄 INDICATOR）
+    /// </summary>
+    public string? Indicator { get; set; }
+
+    /// <summary>
+    /// 作廢單據號碼（Triumph 作廢發票 CSV 第11欄 Data_ID，當次 SAP 作廢單號）
+    /// </summary>
+    public string? OrderNo { get; set; }
+
     public int InvoiceID { get; set; }
 
     public virtual InvoiceItem Invoice { get; set; } = null!;
