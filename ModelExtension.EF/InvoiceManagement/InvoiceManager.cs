@@ -395,6 +395,9 @@ namespace ModelCore.InvoiceManagement
                             cancelItem.CancelDate = cancelDate;
                             cancelItem.CancelReason = invItem.CancelReason;
                             cancelItem.ReturnTaxDocumentNo = invItem.ReturnTaxDocumentNumber;
+                            // 客製化擴充欄位（Triumph 作廢發票 CSV 第10、11欄）；其他來源為 null
+                            cancelItem.Indicator = invItem.Indicator.GetEfficientString();
+                            cancelItem.OrderNo = invItem.OrderNo.GetEfficientString();
 
                             this.SubmitChanges();
                             eventItems.Add(cancelItem.Invoice);

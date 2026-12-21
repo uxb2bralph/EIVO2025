@@ -6,8 +6,10 @@ namespace ModelCore.Helper.Custom
 {
     /// <summary>
     /// Triumph 作廢發票 CSV（規格 v7 第 4.2 節，依 BTB209W 格式擴充）轉 <see cref="CancelInvoiceRoot"/>。
-    /// 第 11 欄 Data_ID 是當次 SAP 作廢（沖銷）單號，只放在 <see cref="TriumphCsvRecord{TItem}.DataId"/>；
-    /// 不寫入 <see cref="CancelInvoiceRootCancelInvoice.CancelDataNumber"/>，因為該欄在共用流程中是「原發票單據號碼」，用來反查原發票。
+    /// 第 10 欄 INDICATOR、第 11 欄 Data_ID（當次 SAP 作廢（沖銷）單號）寫入擴充欄位
+    /// <see cref="CancelInvoiceRootCancelInvoice.Indicator"/>、<see cref="CancelInvoiceRootCancelInvoice.OrderNo"/>，
+    /// 最後存入 InvoiceCancellation.Indicator／OrderNo。
+    /// Data_ID 不寫入 <see cref="CancelInvoiceRootCancelInvoice.CancelDataNumber"/>，因為該欄在共用流程中是「原發票單據號碼」，用來反查原發票。
     /// </summary>
     public class TriumphInvoiceCancellationCsvParser : TriumphCsvParserBase<CancelInvoiceRoot, CancelInvoiceRootCancelInvoice>
     {
@@ -30,8 +32,8 @@ namespace ModelCore.Helper.Custom
             var (cancelDate, cancelTime) = ReadDateTime(row, M_CancelDateTime, "發票作廢日期時間");
             string? cancelReason = row.Text(M_CancelReason, "發票作廢原因", 20, required: true);
             string? returnTaxDocumentNumber = row.Text(M_ReturnTaxDocumentNumber, "專案作廢核准文號", 60);
-            ReadIndicator(row, M_Indicator, record);
-            ReadDataId(row, M_DataId, record);
+            string? indicator = ReadIndicator(row, M_Indicator, record);
+            string? dataId = ReadDataId(row, M_DataId, record);
 
             if (record.Errors.Count > 0)
             {
@@ -49,6 +51,9 @@ namespace ModelCore.Helper.Custom
                 CancelReason = cancelReason,
                 ReturnTaxDocumentNumber = returnTaxDocumentNumber,
                 Remark = string.Empty,
+                // 存入 InvoiceCancellation.Indicator／OrderNo
+                Indicator = indicator,
+                OrderNo = dataId,
                 LineNo = record.Index,
                 LineNoSpecified = true,
             };
