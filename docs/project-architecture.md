@@ -122,7 +122,6 @@ WebHome/
 ├── Components/             ← Razor Components
 ├── Infrastructure/
 │   ├── BackgroundTasks/
-│   ├── ModelBinding/       ← [FromJsonOrForm] 自訂 ModelBinder
 │   └── XmlDocumentModelBinderProvider.cs
 ├── Helper/
 ├── Models/
@@ -862,7 +861,8 @@ Business.EF 為輕量級的業務邏輯擴充層，以 Extension Methods 模式�
 CommonLib.Core/
 ├── Startup.cs              ← ASP.NET Core 啟動擴充
 ├── AspNetMvc/
-│   └── JavaScriptResult.cs ← MVC JavaScriptResult 擴充
+│   ├── JavaScriptResult.cs ← MVC JavaScriptResult 擴充
+│   └── ModelBinding/       ← [FromJsonOrForm] 自訂 ModelBinder（WebHome、TaskCenter 共用）
 ├── Controllers/            ← 共用 Controller
 ├── DataAccess/             ← 資料存取
 ├── DataWork/               ← 資料工作

@@ -1,9 +1,13 @@
+using System;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace WebHome.Infrastructure.ModelBinding
+namespace CommonLib.Core.AspNetMvc.ModelBinding
 {
     /// <summary>
     /// 請求是 JSON 就從 Body 讀，否則走 form／query／route 的值提供者。

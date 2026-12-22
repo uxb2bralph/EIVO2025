@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- [FromJsonOrForm] 共用元件（CommonLib.Core），與 WebHome 一致設為全域 using -->
+    <Using Include="CommonLib.Core.AspNetMvc.ModelBinding" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Razor.RuntimeCompilation" Version="10.0.5" />
     <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.5" />

@@ -1,6 +1,7 @@
+using System;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 
-namespace WebHome.Infrastructure.ModelBinding
+namespace CommonLib.Core.AspNetMvc.ModelBinding
 {
     /// <summary>
     /// 依請求的 Content-Type 決定繫結來源：

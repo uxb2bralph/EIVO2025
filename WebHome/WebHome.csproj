@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <!-- [FromJsonOrForm] 散佈在各 Controller，設為全域 using 免得每個檔案都要加 -->
-    <Using Include="WebHome.Infrastructure.ModelBinding" />
+    <Using Include="CommonLib.Core.AspNetMvc.ModelBinding" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,9 +1,11 @@
+using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.Primitives;
 
-namespace WebHome.Infrastructure.ModelBinding
+namespace CommonLib.Core.AspNetMvc.ModelBinding
 {
     /// <summary>
     /// 把 JSON Request Body 攤平成「欄位名稱 → 字串值」的值提供者，

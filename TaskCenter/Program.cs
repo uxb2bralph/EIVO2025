@@ -131,6 +131,10 @@ namespace TaskCenter
                 // SPA 專用的 DTO 仍由 System.Text.Json 處理。
                 config.InputFormatters.Insert(0, new LegacyJsonInputFormatter());
 
+                // [FromJsonOrForm]：依 Content-Type 在 Body(JSON) 與 form/query 之間切換；
+                // 僅對標了該屬性的參數生效，未註冊時 JSON 請求會收不到資料。
+                config.ModelBinderProviders.Insert(0, new JsonOrFormModelBinderProvider());
+
                 // 模型繫結產生的錯誤訊息在地化（型別轉換失敗、缺值、必須為數值等）。
                 var messages = config.ModelBindingMessageProvider;
                 messages.SetValueIsInvalidAccessor(value => $"值 {value} 格式不正確!!");

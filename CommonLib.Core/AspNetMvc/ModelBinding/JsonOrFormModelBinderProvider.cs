@@ -1,6 +1,8 @@
+using System;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace WebHome.Infrastructure.ModelBinding
+namespace CommonLib.Core.AspNetMvc.ModelBinding
 {
     /// <summary>
     /// 為標了 <see cref="FromJsonOrFormAttribute"/> 的參數建立
