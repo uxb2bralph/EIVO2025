@@ -132,6 +132,21 @@ namespace ModelCore.Schema.TXN {
         
         /// <remarks/>
         public string CancelInvoiceNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：請求檔第11欄之當次 SAP 作廢單號，原樣回傳。</remarks>
+        public string DataNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：發票作廢日期，格式 yyyy/MM/dd（SAP 四欄④，日期語意待 SYSTEX 確認）。</remarks>
+        public string CancelDate;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：發票作廢時間，格式 HH:mm:ss。</remarks>
+        public string CancelTime;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄①原發票參照（被作廢發票開立時之 SAP 單據號碼）。標籤名稱待 SYSTEX 確認。</remarks>
+        public string OriginalReference;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄②當次 SAP Billing（當次 SAP 作廢單號，同 DataNumber）。標籤名稱待 SYSTEX 確認。</remarks>
+        public string SapBilling;
     }
     
     /// <remarks/>

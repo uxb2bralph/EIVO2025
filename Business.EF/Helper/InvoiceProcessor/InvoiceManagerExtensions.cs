@@ -544,7 +544,71 @@ namespace Business.Helper.InvoiceProcessor
                 }));
             }
 
+            ApplyCancellationCustomization(token, item, items, models.EventItems, automation);
             result.Automation = automation.ToArray();
+        }
+
+        /// <summary>
+        /// 客製化營業人（<see cref="InvoiceProcessExtensions.EnableCustomization"/>，例如 Triumph）的作廢發票回覆調整（規格 v7 第 4.5 節）：
+        /// 每筆補上 DataNumber（請求檔第11欄當次 SAP 作廢單號，原樣回傳）；
+        /// 成功筆另補作廢日期、時間與 SAP 四欄①②（<see cref="AutomationItemCancelInvoice.OriginalReference"/> = 原發票開立時之 SAP 單據號碼，
+        /// <see cref="AutomationItemCancelInvoice.SapBilling"/> = 同 DataNumber）；
+        /// 失敗筆的發票號碼與 SAP 四欄留空；並依請求檔順序排列。
+        /// 非客製化營業人完全不調整：先列失敗、再列成功，欄位維持原樣。
+        /// </summary>
+        /// <param name="failures">失敗筆，key 為請求檔中的索引；<paramref name="automation"/> 前 <c>failures.Count</c> 筆即依此列舉順序加入。</param>
+        /// <param name="succeeded">成功筆（含重複作廢而略過者），依請求檔順序對應未失敗的索引；<paramref name="automation"/> 接在失敗筆之後，依此順序加入。</param>
+        private static void ApplyCancellationCustomization(OrganizationToken token, CancelInvoiceRoot request, Dictionary<int, Exception> failures, IList<InvoiceItem>? succeeded, List<AutomationItem> automation)
+        {
+            if (token.Company?.EnableCustomization() != true || request?.CancelInvoice == null)
+            {
+                return;
+            }
+
+            // SaveUploadInvoiceCancellation 每筆不是失敗就是成功，成功筆依請求檔順序加入 EventItems
+            var succeededIndexes = Enumerable.Range(0, request.CancelInvoice.Length)
+                .Where(index => !failures.ContainsKey(index))
+                .ToList();
+
+            var failedKeys = failures.Keys.ToList();
+            var ordered = automation.Select((entry, position) =>
+            {
+                int index;
+                var data = entry.CancelInvoice;
+                if (position < failedKeys.Count)
+                {
+                    index = failedKeys[position];
+                    if (data != null)
+                    {
+                        // 失敗筆：發票號碼及 SAP 四欄留空，只回 DataNumber 供 SAP 對應
+                        data.CancelInvoiceNumber = null;
+                        data.DataNumber = request.CancelInvoice[index].OrderNo;
+                    }
+                }
+                else
+                {
+                    int successPosition = position - failedKeys.Count;
+                    index = successPosition < succeededIndexes.Count ? succeededIndexes[successPosition] : int.MaxValue;
+                    if (data != null && index != int.MaxValue)
+                    {
+                        var invoice = succeeded != null && successPosition < succeeded.Count ? succeeded[successPosition] : null;
+                        var cancelDate = invoice?.InvoiceCancellation?.CancelDate;
+                        data.DataNumber = request.CancelInvoice[index].OrderNo;
+                        data.CancelDate = cancelDate.HasValue ? String.Format("{0:yyyy/MM/dd}", cancelDate) : null;
+                        data.CancelTime = cancelDate.HasValue ? String.Format("{0:HH:mm:ss}", cancelDate) : null;
+                        data.OriginalReference = invoice?.InvoicePurchaseOrder?.OrderNo;
+                        data.SapBilling = data.DataNumber;
+                    }
+                }
+                return (index, position, entry);
+            })
+            .OrderBy(t => t.index)
+            .ThenBy(t => t.position)
+            .Select(t => t.entry)
+            .ToList();
+
+            automation.Clear();
+            automation.AddRange(ordered);
         }
 
         public static void UploadAllowance(this InvoiceManagerV2 models, XmlDocument uploadData, Root result, Naming.InvoiceProcessType? processType = null)
