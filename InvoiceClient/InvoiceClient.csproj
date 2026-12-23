@@ -22,6 +22,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 與 TaskCenter 共用同一份 DTO；不使用符號連結，未啟用 core.symlinks 時會變成純文字檔 -->
+    <Compile Include="..\TaskCenter\Core\DTOs\ProcessRequestNotificationDto.cs" Link="DTOs\ProcessRequestNotificationDto.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="Init.bat">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
