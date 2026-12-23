@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 由 publish-release.ps1 指定；未指定時為 1.0.0.0（開發建置），不參與自動更新 -->
+    <Version Condition="'$(ProcessorUnitVersion)' != ''">$(ProcessorUnitVersion)</Version>
   </PropertyGroup>
 
   <ItemGroup>

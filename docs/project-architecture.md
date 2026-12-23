@@ -392,12 +392,12 @@ ProcessorUnit/
 - **資料報表**：DataReportProcessor
 - **例外通知**：ProcessExceptionNotificationProcessor
 - **未分配發票號結算**：UnassignedInvoiceNOSettlementProcessor
-- **自動更新**：AutoUpdater
+- **自動更新**：AutoUpdater，自 WebHome 下載新版並換版，見 [processorunit-auto-update.md](processorunit-auto-update.md)
 
 **處理器鏈順序**：
 
 ```
-InvoiceExcelRequestProcessor
+AutoUpdater → InvoiceExcelRequestProcessor
   → InvoiceExcelRequestForCBEProcessor
     → InvoiceExcelRequestForVACProcessor
       → InvoiceExcelRequestForIssuerProcessor

@@ -1,4 +1,5 @@
-﻿using ProcessorUnit.Execution;
+﻿using ProcessorUnit.AutoUpdate;
+using ProcessorUnit.Execution;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -18,6 +19,13 @@ namespace ProcessorUnit
     {
         public static void Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == UpdateInstaller.Command)
+            {
+                // 換版程式模式：從暫存目錄執行，不可載入設定或連線資料庫
+                Environment.ExitCode = UpdateInstaller.Run(args);
+                return;
+            }
+
             InitializeApp.StartUp();
             ConsoleKeyInfo key;
             do
@@ -82,17 +90,21 @@ namespace ProcessorUnit
             //    }
             //}).ReadyToGo();
 
-            ExecutorForeverBase processorStart = new InvoiceExcelRequestProcessor
-            {
+            // 置於處理鏈最前端：檢查更新時沒有任何處理中的工作，且不受後續處理器例外影響
+            ExecutorForeverBase processorStart = new AutoUpdater { };
 
-            };
-
-            ExecutorForeverBase chainedProcessor = new InvoiceExcelRequestForCBEProcessor
+            ExecutorForeverBase chainedProcessor = new InvoiceExcelRequestProcessor
             {
 
             };
 
             processorStart.ChainedExecutor = chainedProcessor;
+
+            chainedProcessor.ChainedExecutor = new InvoiceExcelRequestForCBEProcessor
+            {
+
+            };
+            chainedProcessor = chainedProcessor.ChainedExecutor;
 
             chainedProcessor.ChainedExecutor = new InvoiceExcelRequestForVACProcessor
             {
@@ -186,8 +198,8 @@ namespace ProcessorUnit
             chainedProcessor.ChainedExecutor = new ZipInvoicePdfProcessor { };
             chainedProcessor = chainedProcessor.ChainedExecutor;
 
-            chainedProcessor.ChainedExecutor = new AutoUpdater { };
-            chainedProcessor = chainedProcessor.ChainedExecutor;
+            // 通知換版程式新版已正常啟動；須在開始處理工作之前，避免處理中被判定逾時而還原
+            UpdateWorkspace.MarkRunning();
 
             processorStart.ReadyToGo();
 

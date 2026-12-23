@@ -71,6 +71,8 @@ namespace WebHome.Properties
         ];
         /// <summary>單次存檔異動超過此筆數時，每個資料表 / 動作只記一筆摘要。</summary>
         public int AuditEntityBatchLimit { get; set; } = 200;
+        /// <summary>ProcessorUnit 自動更新套件的發佈目錄；相對路徑以站台根目錄為準。</summary>
+        public string ProcessorUnitReleasePath { get; set; } = "App_Data/ProcessorUnit";
     }
 
     public class InvoiceNumberApplySetting
