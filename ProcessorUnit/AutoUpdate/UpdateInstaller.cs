@@ -11,6 +11,8 @@ namespace ProcessorUnit.AutoUpdate
     internal static class UpdateInstaller
     {
         public const string Command = "--install-update";
+        /// <summary>換版程式啟動主程式時附加的參數。</summary>
+        public const string StartedByInstaller = "--started-by-installer";
         public const string ExecutableName = "ProcessorUnit.exe";
 
         private static readonly TimeSpan _exitTimeout = TimeSpan.FromSeconds(60);
@@ -133,7 +135,7 @@ namespace ProcessorUnit.AutoUpdate
 
         /// <summary>開啟新的主控台視窗：主程式以 Console.ReadKey 等候，須有自己的主控台。</summary>
         private static Process Start(string executable)
-            => Process.Start(new ProcessStartInfo(executable)
+            => Process.Start(new ProcessStartInfo(executable, StartedByInstaller)
             {
                 UseShellExecute = true,
                 WorkingDirectory = Environment.CurrentDirectory,

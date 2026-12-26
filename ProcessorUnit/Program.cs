@@ -26,7 +26,8 @@ namespace ProcessorUnit
                 return;
             }
 
-            InitializeApp.StartUp();
+            // 換版後的首次啟動不檢查：須先回報啟動完成，否則換版程式會判定失敗而還原
+            InitializeApp.StartUp(checkUpdate: !args.Contains(UpdateInstaller.StartedByInstaller));
             ConsoleKeyInfo key;
             do
             {
@@ -57,7 +58,7 @@ namespace ProcessorUnit
         }
 
 
-        public static void StartUp()
+        public static void StartUp(bool checkUpdate = true)
         {
             FileLogger.Logger.OutputWriter = Console.Out;
             Logger.Info($"Process start at {DateTime.Now}");
@@ -65,6 +66,14 @@ namespace ProcessorUnit
             /// SSL憑證信任設定
             System.Net.ServicePointManager.ServerCertificateValidationCallback = (s, certificate, chain, sslPolicyErrors) => true;
             Thread.CurrentThread.CurrentUICulture = new System.Globalization.CultureInfo("en-US");
+
+            // 置於處理鏈最前端：檢查更新時沒有任何處理中的工作，且不受後續處理器例外影響
+            var processorStart = new AutoUpdater { };
+            if (checkUpdate)
+            {
+                // 在連線資料庫之前檢查，初始化有問題的版本也能藉由更新修復
+                processorStart.CheckOnStartup();
+            }
 
             Initialize();
             //Process proc = Process.GetCurrentProcess();
@@ -89,9 +98,6 @@ namespace ProcessorUnit
             //        }
             //    }
             //}).ReadyToGo();
-
-            // 置於處理鏈最前端：檢查更新時沒有任何處理中的工作，且不受後續處理器例外影響
-            ExecutorForeverBase processorStart = new AutoUpdater { };
 
             ExecutorForeverBase chainedProcessor = new InvoiceExcelRequestProcessor
             {

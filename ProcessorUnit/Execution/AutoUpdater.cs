@@ -17,6 +17,7 @@ namespace ProcessorUnit.Execution
     {
         const String UpdateBatch = "AutoUpdate.bat";
 
+        private static readonly TimeSpan _manifestTimeout = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan _installerReadyTimeout = TimeSpan.FromSeconds(30);
 
         private readonly String _installPath = AppDomain.CurrentDomain.BaseDirectory;
@@ -28,7 +29,32 @@ namespace ProcessorUnit.Execution
             _enabled = CheckEnabled();
         }
 
+        /// <summary>
+        /// 程序啟動時立即檢查；有新版即換版並結束目前程序。
+        /// 檢查失敗時不影響啟動，處理鏈第一次執行時會再檢查一次（例如首次啟動時 InstanceID 尚未註冊）。
+        /// </summary>
+        public void CheckOnStartup()
+        {
+            Logger.Info("啟動時檢查更新");
+            RunPendingBatch();
+            if (_enabled && !TryUpdate())
+            {
+                _nextCheck = DateTime.MinValue;
+            }
+        }
+
         protected override void DoSomething()
+        {
+            RunPendingBatch();
+            if (_enabled && DateTime.Now >= _nextCheck)
+            {
+                TryUpdate();
+            }
+
+            base.DoSomething();
+        }
+
+        private void RunPendingBatch()
         {
             // 既有的手動換版方式：安裝目錄放入 AutoUpdate.bat 即執行並結束程序
             if (File.Exists(Path.Combine(_installPath, UpdateBatch)))
@@ -36,22 +62,23 @@ namespace ProcessorUnit.Execution
                 RunBatch(UpdateBatch, null);
                 Program.Terminate();
             }
+        }
 
-            if (_enabled && DateTime.Now >= _nextCheck)
+        /// <summary>回傳 false 表示檢查或更新過程發生例外。</summary>
+        private bool TryUpdate()
+        {
+            _nextCheck = DateTime.Now.AddMinutes(Math.Max(1, AppSettings.Default.AutoUpdateIntervalMinutes));
+            try
             {
-                _nextCheck = DateTime.Now.AddMinutes(Math.Max(1, AppSettings.Default.AutoUpdateIntervalMinutes));
-                try
-                {
-                    CheckForUpdate();
-                }
-                catch (Exception ex)
-                {
-                    // 更新失敗不可影響發票處理
-                    Logger.Error($"自動更新失敗：{ex}");
-                }
+                CheckForUpdate();
+                return true;
             }
-
-            base.DoSomething();
+            catch (Exception ex)
+            {
+                // 更新失敗不可影響發票處理
+                Logger.Error($"自動更新失敗：{ex}");
+                return false;
+            }
         }
 
         private static bool CheckEnabled()
@@ -126,7 +153,9 @@ namespace ProcessorUnit.Execution
 
         private static ProcessorUnitRelease? GetRelease(HttpClient client, Uri portal)
         {
-            using var response = client.GetAsync(new Uri(portal, "ProcessorUnitRelease/Manifest")).GetAwaiter().GetResult();
+            // WebHome 無回應時不可長時間阻擋啟動與發票處理
+            using var timeout = new CancellationTokenSource(_manifestTimeout);
+            using var response = client.GetAsync(new Uri(portal, "ProcessorUnitRelease/Manifest"), timeout.Token).GetAwaiter().GetResult();
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
                 return null;    // 尚未發佈任何版本

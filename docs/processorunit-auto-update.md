@@ -5,7 +5,7 @@
 ```
 publish-release.ps1 ──► WebHome\App_Data\ProcessorUnit\{manifest.json, ProcessorUnit-<版本>.zip}
                                        ▲
-執行中的舊版 ── 每 10 分鐘檢查 ─────────┘
+舊版 ── 啟動時及每 10 分鐘檢查 ─────────┘
    │ 下載 → 核對大小與 SHA-256 → 解壓至 _update\staging
    │ 啟動暫存目錄內的新版 exe（換版程式），等待就緒信號
    ▼ 舊版結束
@@ -13,6 +13,7 @@ publish-release.ps1 ──► WebHome\App_Data\ProcessorUnit\{manifest.json, Pro
    └─ 失敗：還原備份 → 重新啟動舊版
 ```
 
+- **啟動時檢查**：每次啟動 `ProcessorUnit.exe`，在連線資料庫之前即檢查並換版；WebHome 無回應時最多等 30 秒即照常啟動，開始處理工作前會再檢查一次（同樣最多 30 秒）。由換版程式啟動的那一次略過，待啟動完成後才檢查。
 - **不中斷工作**：`AutoUpdater` 在處理鏈最前端，處理鏈為循序執行，換版時沒有處理中的工作；長時間工作會讓換版延後到該工作完成。
 - **新版無法執行**：收不到就緒信號，舊版不會結束。
 - **新版啟動失敗**（當掉，或 120 秒內未完成啟動）：還原並重新啟動舊版。同一套件失敗 3 次後不再嘗試，直到發佈新套件。
@@ -69,3 +70,4 @@ WebHome（`WebHome.Properties`）：`ProcessorUnitReleasePath`，預設 `App_Dat
 換版紀錄在安裝目錄的 `_update\update.log`，檢查與下載紀錄在 `logs`。
 換版中途斷電而無法啟動時，將 `_update\backup` 的內容複製回安裝目錄。
 要重新嘗試已停用的套件，刪除 `_update\failure.json`。
+資料庫無法連線時啟動 ProcessorUnit，新版也會因此啟動失敗並計入失敗次數；若因此達到 3 次，請於資料庫恢復後刪除該檔。
