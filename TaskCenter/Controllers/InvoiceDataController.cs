@@ -23,7 +23,7 @@ namespace TaskCenter.Controllers
 {
     public class InvoiceDataController : SampleController
     {
-        public ActionResult DeleteProcessRequest(InvoiceRequestViewModel viewModel)
+        public ActionResult DeleteProcessRequest([FromJsonOrForm] InvoiceRequestViewModel viewModel)
         {
             if (viewModel.KeyID != null)
             {

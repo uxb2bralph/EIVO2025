@@ -539,7 +539,7 @@ namespace Business.Helper.InvoiceProcessor
                     CancelInvoice = new AutomationItemCancelInvoice
                     {
                         CancelInvoiceNumber = d.TrackCode + d.No,
-                        SellerId = d.InvoiceSeller.ReceiptNo
+                        SellerId = d.InvoiceSeller?.ReceiptNo
                     }
                 }));
             }
