@@ -1062,7 +1062,13 @@ public partial class ApplicationDbContext : DbContext
                 .HasComment("折讓證明單號碼");
             entity.Property(e => e.AllowanceType).HasComment("折讓種類\r\n1:買方開立折讓證明單\r\n2:賣方折讓證明單通知\r\n");
             entity.Property((System.Linq.Expressions.Expression<Func<InvoiceAllowance, string?>>)(e => e.BuyerId)).HasMaxLength(10);
+            entity.Property(e => e.Indicator)
+                .HasMaxLength(64)
+                .HasComment("分流註記（Triumph 折讓 CSV M 列第14欄 INDICATOR）");
             entity.Property(e => e.IssueDate).HasColumnType("datetime");
+            entity.Property(e => e.OrderNo)
+                .HasMaxLength(64)
+                .HasComment("折讓單據號碼（Triumph 折讓 CSV M 列第15欄 Data_ID，當次 SAP 貸項單號）");
             entity.Property((System.Linq.Expressions.Expression<Func<InvoiceAllowance, string?>>)(e => e.SellerId)).HasMaxLength(10);
             entity.Property(e => e.TaxAmount)
                 .HasComment("營業稅額合計")

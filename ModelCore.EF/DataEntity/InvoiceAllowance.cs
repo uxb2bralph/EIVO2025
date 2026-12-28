@@ -48,6 +48,16 @@ public partial class InvoiceAllowance
 
     public DateTime? IssueDate { get; set; }
 
+    /// <summary>
+    /// 折讓單據號碼（Triumph 折讓 CSV M 列第15欄 Data_ID，當次 SAP 貸項單號）
+    /// </summary>
+    public string? OrderNo { get; set; }
+
+    /// <summary>
+    /// 分流註記（Triumph 折讓 CSV M 列第14欄 INDICATOR）
+    /// </summary>
+    public string? Indicator { get; set; }
+
     public virtual CDS_Document CDS_Document { get; set; } = null!;
 
     public virtual CurrencyType? Currency { get; set; }

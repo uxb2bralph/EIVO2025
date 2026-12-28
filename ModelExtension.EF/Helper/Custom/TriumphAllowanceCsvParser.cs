@@ -7,8 +7,10 @@ namespace ModelCore.Helper.Custom
 {
     /// <summary>
     /// Triumph 折讓 CSV（規格 v7 第 4.3 節，依 BTB210W 格式擴充）轉 <see cref="AllowanceRoot"/>。
-    /// M 列第 15 欄 Data_ID 是當次 SAP 貸項（Credit Memo）單號，只放在 <see cref="TriumphCsvRecord{TItem}.DataId"/>；
-    /// 不寫入 <see cref="AllowanceRootAllowance.DataNumber"/>，因為該欄在共用流程中是「原發票單據號碼」，用來反查原發票。
+    /// M 列第 14 欄 INDICATOR、第 15 欄 Data_ID（當次 SAP 貸項（Credit Memo）單號）寫入擴充欄位
+    /// <see cref="AllowanceRootAllowance.Indicator"/>、<see cref="AllowanceRootAllowance.OrderNo"/>，
+    /// 最後存入 InvoiceAllowance.Indicator／OrderNo。
+    /// Data_ID 不寫入 <see cref="AllowanceRootAllowance.DataNumber"/>，因為該欄在共用流程中是「原發票單據號碼」，用來反查原發票。
     /// D 列第 10 欄原 SAP 單據號碼則寫入 <see cref="AllowanceRootAllowanceAllowanceItem.OriginalDataNumber"/>（語意相同）。
     /// </summary>
     public class TriumphAllowanceCsvParser : TriumphCsvParserBase<AllowanceRoot, AllowanceRootAllowance>
@@ -49,8 +51,8 @@ namespace ModelCore.Helper.Custom
             decimal? totalAmount = row.Decimal(M_TotalAmount, "金額合計", required: true, maxIntegerDigits: 20, maxFractionDigits: 0);
             Keep(record, "OriginalInvoiceBuyerId", row.Text(M_OriginalInvoiceBuyerId, "原始發票買方統編", 8));
             Keep(record, "OriginalInvoiceSellerId", row.Text(M_OriginalInvoiceSellerId, "原始發票賣方統編", 8));
-            ReadIndicator(row, M_Indicator, record);
-            ReadDataId(row, M_DataId, record);
+            string? indicator = ReadIndicator(row, M_Indicator, record);
+            string? dataId = ReadDataId(row, M_DataId, record);
 
             if (record.Errors.Count > 0)
             {
@@ -68,6 +70,9 @@ namespace ModelCore.Helper.Custom
                 AllowanceType = SellerIssuedAllowanceType,
                 TaxAmount = taxAmount!.Value,
                 TotalAmount = totalAmount!.Value,
+                // 存入 InvoiceAllowance.Indicator／OrderNo
+                Indicator = indicator,
+                OrderNo = dataId,
                 LineNo = record.Index,
                 LineNoSpecified = true,
             };
