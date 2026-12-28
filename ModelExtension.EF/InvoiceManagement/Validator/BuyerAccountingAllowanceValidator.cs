@@ -180,6 +180,9 @@ namespace ModelCore.InvoiceManagement.Validator
                 TaxAmount = _allowanceItem.TaxAmount,
                 TotalAmount = _allowanceItem.TotalAmount,
                 CurrencyID = _currency?.CurrencyID,
+                // 客製化擴充欄位（Triumph 折讓 CSV M 列第14、15欄）；其他來源為 null
+                Indicator = _allowanceItem.Indicator.GetEfficientString(),
+                OrderNo = _allowanceItem.OrderNo.GetEfficientString(),
                 InvoiceAllowanceBuyer = new InvoiceAllowanceBuyer
                 {
                     Name = _allowanceItem.BuyerName ?? firstInvoice!.InvoiceBuyer!.Name,
