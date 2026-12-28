@@ -236,6 +236,22 @@ namespace ModelCore.Schema.TXN {
         
         /// <remarks/>
         public string CancelAllowanceNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：請求檔第10欄之當次 SAP 作廢折讓單號，原樣回傳。</remarks>
+        public string DataNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：折讓作廢日期，格式 yyyy/MM/dd（SAP 四欄④，日期語意待 SYSTEX 確認）。</remarks>
+        public string CancelDate;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄①原發票參照（被作廢折讓當初之 SAP 貸項單號）。標籤名稱待 SYSTEX 確認。</remarks>
+        public string OriginalReference;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄③沿原折讓追溯之原發票號碼；多張原發票時重複本標籤。</remarks>
+        [System.Xml.Serialization.XmlElementAttribute("OriginalInvoiceNumber")]
+        public string[] OriginalInvoiceNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄②當次 SAP Billing（當次 SAP 作廢折讓單號，同 DataNumber）。標籤名稱待 SYSTEX 確認。</remarks>
+        public string SapBilling;
     }
     
     /// <remarks/>

@@ -7,7 +7,9 @@ namespace ModelCore.Helper.Custom
     /// <summary>
     /// Triumph 作廢折讓 CSV（規格 v7 第 4.4 節，依 BTB211W 格式擴充）轉 <see cref="CancelAllowanceRoot"/>。
     /// 本格式的 H 列第 2 欄為買方統一編號；賣方統一編號在 M 列第 4 欄。
-    /// 第 10 欄 Data_ID 是當次 SAP 作廢折讓單號，只放在 <see cref="TriumphCsvRecord{TItem}.DataId"/>。
+    /// 第 9 欄 INDICATOR、第 10 欄 Data_ID（當次 SAP 作廢折讓單號）寫入擴充欄位
+    /// <see cref="CancelAllowanceRootCancelAllowance.Indicator"/>、<see cref="CancelAllowanceRootCancelAllowance.OrderNo"/>，
+    /// 最後存入 InvoiceAllowanceCancellation.Indicator／OrderNo。
     /// </summary>
     public class TriumphAllowanceCancellationCsvParser : TriumphCsvParserBase<CancelAllowanceRoot, CancelAllowanceRootCancelAllowance>
     {
@@ -28,8 +30,8 @@ namespace ModelCore.Helper.Custom
             Keep(record, "SellerAddress", row.Text(M_SellerAddress, "賣方公司地址", 100, required: true));
             var (cancelDate, cancelTime) = ReadDateTime(row, M_CancelDateTime, "折讓證明單作廢日期時間");
             string? cancelReason = row.Text(M_CancelReason, "折讓證明單作廢原因", 20, required: true);
-            ReadIndicator(row, M_Indicator, record);
-            ReadDataId(row, M_DataId, record);
+            string? indicator = ReadIndicator(row, M_Indicator, record);
+            string? dataId = ReadDataId(row, M_DataId, record);
 
             if (record.Errors.Count > 0)
             {
@@ -46,6 +48,9 @@ namespace ModelCore.Helper.Custom
                 CancelTime = cancelTime,
                 CancelReason = cancelReason,
                 Remark = string.Empty,
+                // 存入 InvoiceAllowanceCancellation.Indicator／OrderNo
+                Indicator = indicator,
+                OrderNo = dataId,
                 LineNo = record.Index,
                 LineNoSpecified = true,
             };

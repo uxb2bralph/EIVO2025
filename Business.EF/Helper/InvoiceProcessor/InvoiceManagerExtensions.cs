@@ -875,9 +875,75 @@ namespace Business.Helper.InvoiceProcessor
                 }));
             }
 
+            ApplyAllowanceCancellationCustomization(token, item, items, models.EventItems_Allowance, automation);
             result.Automation = automation.ToArray();
         }
 
+        /// <summary>
+        /// 客製化營業人（<see cref="InvoiceProcessExtensions.EnableCustomization"/>，例如 Triumph）的作廢折讓回覆調整（規格 v7 第 4.5 節）：
+        /// 每筆補上 DataNumber（請求檔第10欄當次 SAP 作廢折讓單號，原樣回傳）；
+        /// 成功筆另補作廢日期、OriginalReference（被作廢折讓當初之 SAP 貸項單號）、OriginalInvoiceNumber（每張原發票一個）與 SapBilling（同 DataNumber）；
+        /// 失敗筆的 SAP 四欄留空；並依請求檔順序排列。
+        /// 非客製化營業人完全不調整：先列失敗、再列成功，欄位維持原樣。
+        /// </summary>
+        /// <param name="failures">失敗筆，key 為請求檔中的索引；<paramref name="automation"/> 前 <c>failures.Count</c> 筆即依此列舉順序加入。</param>
+        /// <param name="succeeded">成功筆的折讓單（含重複作廢而略過者）；<paramref name="automation"/> 接在失敗筆之後，依此順序加入。</param>
+        private static void ApplyAllowanceCancellationCustomization(OrganizationToken token, CancelAllowanceRoot request, Dictionary<int, Exception> failures, IList<InvoiceAllowance>? succeeded, List<AutomationItem> automation)
+        {
+            if (token.Company?.EnableCustomization() != true || request?.CancelAllowance == null)
+            {
+                return;
+            }
+
+            // 成功筆以折讓證明單號碼對回請求檔中尚未對應的索引
+            var pending = Enumerable.Range(0, request.CancelAllowance.Length)
+                .Where(index => !failures.ContainsKey(index))
+                .ToList();
+
+            var failedKeys = failures.Keys.ToList();
+            var ordered = automation.Select((entry, position) =>
+            {
+                int index;
+                var data = entry.CancelAllowance;
+                if (position < failedKeys.Count)
+                {
+                    index = failedKeys[position];
+                    data.DataNumber = request.CancelAllowance[index].OrderNo;
+                }
+                else
+                {
+                    var source = succeeded![position - failedKeys.Count];
+                    int found = pending.FindIndex(i => request.CancelAllowance[i].CancelAllowanceNumber == source.AllowanceNumber);
+                    if (found < 0)
+                    {
+                        return (index: int.MaxValue, position, entry);
+                    }
+                    index = pending[found];
+                    pending.RemoveAt(found);
+
+                    var cancelDate = source.InvoiceAllowanceCancellation?.CancelDate;
+                    data.DataNumber = request.CancelAllowance[index].OrderNo;
+                    data.CancelDate = cancelDate.HasValue ? String.Format("{0:yyyy/MM/dd}", cancelDate) : null;
+                    // 折讓開立時沒有留下 SAP 貸項單號者，輸出空標籤
+                    data.OriginalReference = source.OrderNo ?? "";
+                    data.OriginalInvoiceNumber = source.InvoiceAllowanceDetails
+                        .OrderBy(d => d.No)
+                        .Select(d => d.InvoiceNo)
+                        .Where(no => !String.IsNullOrEmpty(no))
+                        .Distinct()
+                        .ToArray();
+                    data.SapBilling = data.DataNumber;
+                }
+                return (index, position, entry);
+            })
+            .OrderBy(t => t.index)
+            .ThenBy(t => t.position)
+            .Select(t => t.entry)
+            .ToList();
+
+            automation.Clear();
+            automation.AddRange(ordered);
+        }
 
         public static void UploadInvoiceAutoTrackNo(this InvoiceManagerV2 models, InvoiceRoot invoice, Root result, OrganizationToken token)
         {

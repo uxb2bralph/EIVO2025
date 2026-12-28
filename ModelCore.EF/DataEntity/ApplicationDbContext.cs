@@ -1148,6 +1148,12 @@ public partial class ApplicationDbContext : DbContext
                 .HasComment("作廢日期")
                 .HasColumnType("datetime");
             entity.Property(e => e.CancelReason).HasMaxLength(256);
+            entity.Property(e => e.Indicator)
+                .HasMaxLength(64)
+                .HasComment("分流註記（Triumph 作廢折讓 CSV 第9欄 INDICATOR）");
+            entity.Property(e => e.OrderNo)
+                .HasMaxLength(64)
+                .HasComment("作廢折讓單據號碼（Triumph 作廢折讓 CSV 第10欄 Data_ID，當次 SAP 作廢折讓單號）");
             entity.Property(e => e.Remark)
                 .HasMaxLength(256)
                 .HasComment("作廢折讓備註\r\n作廢折讓時必填，填寫作廢原因");
