@@ -108,7 +108,26 @@ namespace ModelCore.InvoiceManagement.enUS
         }
         public static Exception VoidAllowance(this DataRow item, GenericDbContext<ApplicationDbContext> models, Organization owner,ref InvoiceAllowanceCancellation voidItem,ref DerivedDocument p,ref Organization expectedSeller)
         {
-            InvoiceAllowance allowance = models.GetTable<InvoiceAllowance>().Where(a => a.AllowanceNumber == item.GetString((int)VoidAllowanceField.Void_AllowanceNo)).FirstOrDefault();
+            Organization seller = models.GetTable<Organization>().Where(o => o.ReceiptNo == item.GetString((int)VoidAllowanceField.Seller_ID)).FirstOrDefault();
+
+            if (seller == null)
+            {
+                return new Exception(String.Format("Seller ID does not exist, Seller ID: {0}, Incorrect TAG:< SellerId />", item.GetString((int)VoidAllowanceField.Seller_ID)));
+            }
+
+            // 上傳者須為賣方本人或其代理人；沒有上傳者資料時無從確認權限，一律拒絕
+            if (owner == null || (seller.CompanyID != owner.CompanyID && !models.GetTable<InvoiceIssuerAgent>().Any(a => a.AgentID == owner.CompanyID && a.IssuerID == seller.CompanyID)))
+            {
+                return new Exception(String.Format("Cert ID and Seller ID does not match, Seller ID: {0}, Incorrect TAG:< SellerId />", item.GetString((int)VoidAllowanceField.Seller_ID)));
+            }
+
+            // 折讓單號碼僅在同一賣方內唯一，須一併比對賣方，避免作廢到其他營業人的同號折讓單
+            // SellerID 可為 NULL，此時改以賣方統一編號比對
+            InvoiceAllowance allowance = models.GetTable<InvoiceAllowance>()
+                .Where(a => a.AllowanceNumber == item.GetString((int)VoidAllowanceField.Void_AllowanceNo))
+                .Where(a => a.InvoiceAllowanceSeller!.SellerID == seller.CompanyID
+                    || (a.InvoiceAllowanceSeller.SellerID == null && a.InvoiceAllowanceSeller.ReceiptNo == seller.ReceiptNo))
+                .FirstOrDefault();
             if (allowance == null)
             {
                 return new Exception(String.Format("Allowance Number does not exist，Allowance Number:{0}，TAG：< CancelAllowanceNumber />", item.GetString((int)VoidAllowanceField.Void_AllowanceNo)));
@@ -125,19 +144,7 @@ namespace ModelCore.InvoiceManagement.enUS
                 return new Exception("Invalid Allowance Date");
             }
 
-            Organization seller = models.GetTable<Organization>().Where(o => o.ReceiptNo == item.GetString((int)VoidAllowanceField.Seller_ID)).FirstOrDefault();
-
-            if (seller == null)
-            {
-                return new Exception(String.Format("Seller ID does not exist, Seller ID: {0}, Incorrect TAG:< SellerId />", item.GetString((int)VoidAllowanceField.Seller_ID)));
-            }
-
             expectedSeller = seller;
-
-            //if (seller.CompanyID != owner.CompanyID)
-            //{
-            //    return new Exception(String.Format("Cert ID and Seller ID does not match, Seller ID: {0}, Incorrect TAG:< SellerId />", item.GetString((int)VoidAllowanceField.Seller_ID)));
-            //}
 
             DateTime? voidDate = item.GetData<DateTime>((int)VoidAllowanceField.Void_Date);
             if (!voidDate.HasValue)
