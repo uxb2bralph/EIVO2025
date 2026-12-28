@@ -172,6 +172,55 @@ namespace ModelCore.Schema.TXN {
         /// <remarks/>
         [System.Xml.Serialization.XmlElementAttribute("InvoiceNumber")]
         public string[] InvoiceNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：請求檔第15欄之當次 SAP 貸項單號，原樣回傳。</remarks>
+        public string DataNumber;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：折讓證明單日期，格式 yyyy/MM/dd（SAP 四欄④，日期語意待 SYSTEX 確認）。</remarks>
+        public string AllowanceDate;
+
+        /// <remarks>
+        /// 客製化營業人（EnableCustomization）專用：每張原發票一組，依序輸出 OriginalReference（SAP 四欄①，原發票開立時之 SAP 單據號碼）、
+        /// OriginalInvoiceNumber（SAP 四欄③，原發票號碼）；多張原發票時整組重複。
+        /// 各元素的標籤由 <see cref="OriginalInvoiceTag"/> 同索引的值決定，請以 <see cref="SetOriginalInvoices"/> 設定。
+        /// </remarks>
+        [System.Xml.Serialization.XmlElementAttribute("OriginalReference", typeof(string))]
+        [System.Xml.Serialization.XmlElementAttribute("OriginalInvoiceNumber", typeof(string))]
+        [System.Xml.Serialization.XmlChoiceIdentifierAttribute("OriginalInvoiceTag")]
+        public string[] OriginalInvoice;
+
+        /// <remarks/>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        public AutomationItemAllowanceOriginalTag[] OriginalInvoiceTag;
+
+        /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄②當次 SAP Billing（當次 SAP 貸項單號，同 DataNumber）。標籤名稱待 SYSTEX 確認。</remarks>
+        public string SapBilling;
+
+        /// <summary>設定原發票參照，每張原發票一組。查無 SAP 單據號碼時輸出空標籤，維持每組兩個標籤。</summary>
+        public void SetOriginalInvoices(System.Collections.Generic.IEnumerable<(string Reference, string InvoiceNumber)> invoices) {
+            var values = new System.Collections.Generic.List<string>();
+            var tags = new System.Collections.Generic.List<AutomationItemAllowanceOriginalTag>();
+            foreach (var (reference, invoiceNumber) in invoices) {
+                values.Add(reference ?? "");
+                tags.Add(AutomationItemAllowanceOriginalTag.OriginalReference);
+                values.Add(invoiceNumber ?? "");
+                tags.Add(AutomationItemAllowanceOriginalTag.OriginalInvoiceNumber);
+            }
+            OriginalInvoice = values.Count > 0 ? values.ToArray() : null;
+            OriginalInvoiceTag = values.Count > 0 ? tags.ToArray() : null;
+        }
+    }
+
+    /// <remarks><see cref="AutomationItemAllowance.OriginalInvoice"/> 各元素的標籤名稱。</remarks>
+    [System.SerializableAttribute()]
+    [System.Xml.Serialization.XmlTypeAttribute(IncludeInSchema=false)]
+    public enum AutomationItemAllowanceOriginalTag {
+
+        /// <remarks/>
+        OriginalReference,
+
+        /// <remarks/>
+        OriginalInvoiceNumber,
     }
     
     /// <remarks/>

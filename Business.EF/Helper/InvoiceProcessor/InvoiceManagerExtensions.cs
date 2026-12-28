@@ -709,7 +709,74 @@ namespace Business.Helper.InvoiceProcessor
                 }));
             }
 
+            ApplyAllowanceCustomization(token, allowance, items, models.EventItems_Allowance, automation);
             result.Automation = automation.ToArray();
+        }
+
+        /// <summary>
+        /// 客製化營業人（<see cref="InvoiceProcessExtensions.EnableCustomization"/>，例如 Triumph）的折讓回覆調整（規格 v7 第 4.5 節）：
+        /// 每筆補上 DataNumber（請求檔第15欄當次 SAP 貸項單號，原樣回傳）；
+        /// 成功筆另補折讓日期、SapBilling（同 DataNumber），並就每張原發票各回一組 OriginalReference、OriginalInvoiceNumber；
+        /// 失敗筆的 SAP 四欄留空；並依請求檔順序排列。
+        /// 非客製化營業人完全不調整：先列失敗、再列成功，欄位維持原樣。
+        /// </summary>
+        /// <param name="failures">失敗筆，key 為請求檔中的索引；<paramref name="automation"/> 前 <c>failures.Count</c> 筆即依此列舉順序加入。</param>
+        /// <param name="succeeded">成功筆（含重複折讓而略過者）；<paramref name="automation"/> 接在失敗筆之後，依此順序加入。</param>
+        private static void ApplyAllowanceCustomization(OrganizationToken token, AllowanceRoot request, Dictionary<int, Exception> failures, IList<InvoiceAllowance>? succeeded, List<AutomationItem> automation)
+        {
+            if (token.Company?.EnableCustomization() != true || request?.Allowance == null)
+            {
+                return;
+            }
+
+            // 成功筆以折讓證明單號碼對回請求檔中尚未對應的索引
+            var pending = Enumerable.Range(0, request.Allowance.Length)
+                .Where(index => !failures.ContainsKey(index))
+                .ToList();
+
+            var failedKeys = failures.Keys.ToList();
+            var ordered = automation.Select((entry, position) =>
+            {
+                int index;
+                var data = entry.Allowance;
+                if (position < failedKeys.Count)
+                {
+                    index = failedKeys[position];
+                    data.DataNumber = request.Allowance[index].OrderNo;
+                }
+                else
+                {
+                    var source = succeeded![position - failedKeys.Count];
+                    int found = pending.FindIndex(i => request.Allowance[i].AllowanceNumber == source.AllowanceNumber);
+                    if (found < 0)
+                    {
+                        return (index: int.MaxValue, position, entry);
+                    }
+                    index = pending[found];
+                    pending.RemoveAt(found);
+
+                    data.DataNumber = request.Allowance[index].OrderNo;
+                    data.AllowanceDate = source.AllowanceDate.HasValue ? String.Format("{0:yyyy/MM/dd}", source.AllowanceDate) : null;
+                    data.SapBilling = data.DataNumber;
+                    // 同一張原發票的多筆明細只回一組，依明細順序排列
+                    data.SetOriginalInvoices(source.InvoiceAllowanceDetails
+                        .OrderBy(d => d.No)
+                        .GroupBy(d => d.InvoiceNo)
+                        .Select(g => (
+                            g.SelectMany(d => d.InvoiceAllowanceAccounting)
+                                .Select(a => a.Invoice?.InvoicePurchaseOrder?.OrderNo)
+                                .FirstOrDefault(orderNo => orderNo != null),
+                            g.Key)));
+                }
+                return (index, position, entry);
+            })
+            .OrderBy(t => t.index)
+            .ThenBy(t => t.position)
+            .Select(t => t.entry)
+            .ToList();
+
+            automation.Clear();
+            automation.AddRange(ordered);
         }
 
         public static void UploadAllowanceCancellation(this InvoiceManagerV2 models, XmlDocument uploadData, Root result)
