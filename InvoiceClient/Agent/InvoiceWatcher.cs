@@ -36,6 +36,9 @@ namespace InvoiceClient.Agent
         public Naming.InvoiceProcessType? PreferredProcessType { get; set; }
         public String TxnPath { get; set; }
 
+        /// <summary>檔案放入後需等待的秒數；未指定時採用全域設定 WaitingSeconds。</summary>
+        public int? WaitingSeconds { get; set; }
+
         public ITransferManager TransferManager { get; set; }
 
         public static readonly HttpClient TheHttpClient = new HttpClient(Helper.HttpClientHelper.CreateHandler())
@@ -182,7 +185,7 @@ namespace InvoiceClient.Agent
                 //Thread.Sleep(Settings.Default.WatcherProcessDelayInSeconds * 1000);
                 String[] files;
                 bool done = false;
-                var delayThreshold = DateTime.Now.AddSeconds(-Settings.Default.WaitingSeconds);
+                var delayThreshold = DateTime.Now.AddSeconds(-(WaitingSeconds ?? Settings.Default.WaitingSeconds));
                 do
                 {
                     files = Directory.GetFiles(/*_watcher.Path*/_requestPath).Where(f => File.GetLastAccessTime(f) <= delayThreshold)
@@ -384,17 +387,23 @@ namespace InvoiceClient.Agent
             }
             finally
             {
-                if (Settings.Default.ResponseUpload && result.Automation != null)
-                {
-                    Automation auto = new Automation { Item = result.Automation };
-                    auto.ConvertToXml()
-                        .SaveDocumentWithEncoding(
-                            Path.Combine(_ResponsedPath, 
-                                fileName.EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase) 
-                                    ? fileName : $"{fileName}.xml"));
-                }
+                storeResponse(result, fileName);
             }
 
+        }
+
+        /// <summary>儲存回覆 XML 至 <see cref="ResponsePath"/>。</summary>
+        protected virtual void storeResponse(Root result, String fileName)
+        {
+            if (Settings.Default.ResponseUpload && result.Automation != null)
+            {
+                Automation auto = new Automation { Item = result.Automation };
+                auto.ConvertToXml()
+                    .SaveDocumentWithEncoding(
+                        Path.Combine(_ResponsedPath, 
+                            fileName.EndsWith(".xml", StringComparison.InvariantCultureIgnoreCase) 
+                                ? fileName : $"{fileName}.xml"));
+            }
         }
 
         protected virtual XmlDocument prepareInvoiceDocument(String invoiceFile)

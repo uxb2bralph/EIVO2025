@@ -19,7 +19,8 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
         protected InvoiceWatcher? _CancellationWatcher;
         protected InvoiceWatcher? _AllowanceWatcher;
         protected InvoiceWatcher? _AllowanceCancellationWatcher;
-        protected LocalSettings _Settings;
+        protected InvoiceWatcher? _PreparedInvoiceWatcher;
+        protected TriumphLocalSettings _Settings;
 
         public ITabWorkItem? WorkItem { get; set; }
 
@@ -29,7 +30,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             if (settings == null)
             {
                 // 資料夾名稱依規格 v7 第 4 章
-                AppSettings.Default.TriumphCSVSettings = settings = new LocalSettings()
+                AppSettings.Default.TriumphCSVSettings = settings = new TriumphLocalSettings()
                 {
                     Invoice = "Invoice_csv",
                     InvoiceCancellation = "CancelInvoice_csv",
@@ -43,7 +44,18 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
 
         public virtual void EnableAll(String fullPath)
         {
-            _InvoiceWatcher = new TriumphInvoiceWatcher(Path.Combine(fullPath, _Settings.Invoice!));
+            // 先建立列印資料夾，TriumphInvoiceWatcher 才能存入回覆 XML
+            string preparedInvoicePath = Path.Combine(fullPath, _Settings.PreparedInvoice);
+            _PreparedInvoiceWatcher = new TriumphPreparedInvoiceWatcher(preparedInvoicePath)
+            {
+                WaitingSeconds = _Settings.PreparedInvoiceWaitingSeconds,
+            };
+            _PreparedInvoiceWatcher.StartUp();
+
+            _InvoiceWatcher = new TriumphInvoiceWatcher(Path.Combine(fullPath, _Settings.Invoice!))
+            {
+                PreparedInvoicePath = preparedInvoicePath,
+            };
             _InvoiceWatcher.StartUp();
 
             _CancellationWatcher = new TriumphInvoiceCancellationWatcher(Path.Combine(fullPath, _Settings.InvoiceCancellation!));
@@ -62,6 +74,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             _CancellationWatcher?.Dispose();
             _AllowanceWatcher?.Dispose();
             _AllowanceCancellationWatcher?.Dispose();
+            _PreparedInvoiceWatcher?.Dispose();
         }
 
         public String ReportError()
@@ -80,6 +93,9 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             if (_AllowanceCancellationWatcher != null)
                 sb.Append(_AllowanceCancellationWatcher.ReportError());
 
+            if (_PreparedInvoiceWatcher != null)
+                sb.Append(_PreparedInvoiceWatcher.ReportError());
+
             return sb.ToString();
         }
 
@@ -89,6 +105,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             _CancellationWatcher?.Retry();
             _AllowanceWatcher?.Retry();
             _AllowanceCancellationWatcher?.Retry();
+            _PreparedInvoiceWatcher?.Retry();
         }
 
         public Type UIConfigType

@@ -152,8 +152,8 @@ namespace InvoiceClient.Properties
         public string InvoiceClient_WS_Invoice_eInvoiceServiceClient { get; set; } = "http://localhost:5000/api/InvoiceService";
         public LocalSettings? TurnkeyCSVSettings { get; set; }
         public LocalSettings? TurnkeyExchangeCSVSettings { get; set; }
-        /// <summary>Triumph CSV（介面規格 v7）各類資料夾名稱，供 TriumphCSVTransferManager 使用。</summary>
-        public LocalSettings? TriumphCSVSettings { get; set; }
+        /// <summary>Triumph CSV（介面規格 v7）各類資料夾名稱與發票列印設定，供 TriumphCSVTransferManager 使用。</summary>
+        public TriumphLocalSettings? TriumphCSVSettings { get; set; }
         public AllowancePDFGeneratorSettings? AllowancePDFGeneratorSettings { get; set; }
         /// <summary>
         /// SftpResourceInspector 的 SFTP 下載來源，可設定多組。
@@ -190,5 +190,17 @@ namespace InvoiceClient.Properties
         public string? InvoiceCancellation { get; set; }
         public string? Allowance { get; set; }
         public string? AllowanceCancellation { get; set; }
+    }
+
+    public class TriumphLocalSettings : LocalSettings
+    {
+        /// <summary>發票列印資料夾名稱：開立發票的回覆 XML 存入此處，列印 html 產生於同名的 (Response) 資料夾。</summary>
+        public string PreparedInvoice { get; set; } = "PreparedInvoice";
+        /// <summary>發票列印資料夾的檔案等待秒數，不受全域 WaitingSeconds 影響；0 表示不等待。</summary>
+        public int PreparedInvoiceWaitingSeconds { get; set; } = 5;
+        /// <summary>需列印的 INDICATOR（分流註記）值，如 ["OT"]；空白表示都不列印。</summary>
+        public string[] EnablePrintIndicator { get; set; } = [];
+        /// <summary>伺服端 /DataView/ReviewInvoice 完整網址；空白則依 InvoiceClient_WS_Invoice_eInvoiceServiceClient 推得同一站台。</summary>
+        public string? ReviewInvoiceUrl { get; set; }
     }
 }

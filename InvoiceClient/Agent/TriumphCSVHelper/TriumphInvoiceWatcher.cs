@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Xml;
 
 using CommonLib.Core.Utility;
+using CommonLib.Utility;
 using InvoiceClient.Helper;
 using ModelCore.Helper.Custom;
 using ModelCore.Schema.EIVO;
@@ -23,6 +24,9 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
         {
         }
 
+        /// <summary><see cref="TriumphPreparedInvoiceWatcher"/> 的 Request Path；設定後回覆 XML 會另存一份至此，供後續列印。</summary>
+        public string? PreparedInvoicePath { get; set; }
+
         protected override XmlDocument prepareInvoiceDocument(string invoiceFile)
         {
             var parsed = TriumphInvoiceCsvParser.ParseFile(invoiceFile);
@@ -40,9 +44,48 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
                 ? base.processUpload(invSvc, docInv)
                 : TriumphCsvWatcherSupport.NothingToUpload(parsed, DocName);
 
+            FillIndicator(parsed, result);
             MergeFormatErrors(parsed, result);
             TriumphCsvWatcherSupport.MarkFormatErrors(parsed, result, DocName);
             return result;
+        }
+
+        /// <summary>將請求檔第23欄 INDICATOR 以 SAP 單據號碼（同一檔案內不重複）對回伺服器的回覆項目。</summary>
+        private static void FillIndicator(TriumphCsvParseResult<InvoiceRoot, InvoiceRootInvoice> parsed, Root result)
+        {
+            var indicators = parsed.Records
+                .Where(r => r.IsValid && r.DataId != null)
+                .ToDictionary(r => r.DataId!, r => r.Indicator, StringComparer.Ordinal);
+
+            foreach (var item in result.Automation ?? [])
+            {
+                if (item.Invoice?.DataNumber != null && indicators.TryGetValue(item.Invoice.DataNumber, out var indicator))
+                {
+                    item.Invoice.Indicator = indicator;
+                }
+            }
+        }
+
+        protected override void storeResponse(Root result, string fileName)
+        {
+            // 先存列印用副本：即使回覆資料夾寫入失敗，已開立的發票仍可列印
+            if (PreparedInvoicePath != null && result.Automation != null)
+            {
+                try
+                {
+                    // 檔名加時間，避免同名請求檔重送時蓋掉尚未列印的回覆；寫完才搬入，避免讀到未寫完的檔案
+                    string copyName = $"{Path.GetFileNameWithoutExtension(fileName)}_{DateTime.Now:yyyyMMddHHmmssfff}.xml";
+                    string tempFile = Path.Combine(_inProgressPath, $"{Guid.NewGuid():N}.tmp");
+                    new Automation { Item = result.Automation }.ConvertToXml().SaveDocumentWithEncoding(tempFile);
+                    File.Move(tempFile, Path.Combine(PreparedInvoicePath, copyName));
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error($"回覆 XML 無法存入列印資料夾({fileName})，該檔發票不會列印\r\n{ex}");
+                }
+            }
+
+            base.storeResponse(result, fileName);
         }
 
         /// <summary>
@@ -80,6 +123,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
                         {
                             SellerId = parsed.HeaderId,
                             DataNumber = record.DataId,
+                            Indicator = record.Indicator,
                         },
                     });
                 }

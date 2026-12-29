@@ -117,6 +117,9 @@ namespace ModelCore.Schema.TXN {
 
         /// <remarks>客製化營業人（EnableCustomization）專用：SAP 四欄②當次 SAP Billing。標籤名稱待 SYSTEX 確認。</remarks>
         public string SapBilling;
+
+        /// <remarks>Triumph CSV 專用：請求檔第23欄 INDICATOR（分流註記），由 InvoiceClient 的 TriumphInvoiceWatcher 填入。</remarks>
+        public string Indicator;
     }
     
     /// <remarks/>
