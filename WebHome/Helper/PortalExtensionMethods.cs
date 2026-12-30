@@ -39,7 +39,7 @@ namespace WebHome.Helper
                 {
                     using (WebClient client = new WebClient())
                     {
-                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}&resetPass={true}");
+                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}&resetPass={true}&token={ActivationMailToken.Create(profile.UID, true)}");
                     }
                 }
                 catch (Exception ex)
@@ -58,7 +58,7 @@ namespace WebHome.Helper
                 {
                     using (WebClient client = new WebClient())
                     {
-                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}&resetPass={true}");
+                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}&resetPass={true}&token={ActivationMailToken.Create(profile.UID, true)}");
                     }
                 }
                 catch (Exception ex)
@@ -77,30 +77,7 @@ namespace WebHome.Helper
                 {
                     using (WebClient client = new WebClient())
                     {
-                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    CommonLib.Core.Utility.FileLogger.Logger.Warn("［網際優勢電子發票加值中心 會員啟用認證信］傳送失敗,原因 => " + ex.Message);
-                    CommonLib.Core.Utility.FileLogger.Logger.Error(ex);
-                }
-            });
-            //ThreadPool.QueueUserWorkItem(t =>
-            //{
-
-            //});
-        }
-
-        public static void NotifyToActivate(this String pid)
-        {
-            Task.Run(() =>
-            {
-                try
-                {
-                    using (WebClient client = new WebClient())
-                    {
-                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?PID={HttpUtility.UrlEncode(pid)}");
+                        client.DownloadString($"{ModelExtension.Properties.AppSettings.Default.HostUrl}{VirtualPathUtility.ToAbsolute("~/Notification/ActivateUser")}?uid={profile.UID}&token={ActivationMailToken.Create(profile.UID, false)}");
                     }
                 }
                 catch (Exception ex)

@@ -40,21 +40,31 @@ namespace WebHome.Test.Controllers
 
         private IPAddress IP => new(new byte[] { 172, 16, (byte)(_uid >> 8), (byte)_uid });
 
+        /// <summary>外部請求不得寄信、變更帳號，也不得占用該帳號的寄送額度。</summary>
         [Fact]
-        public void ActivateUser_SkipsWithoutChangingAccount_WhenOverLimit()
+        public void ActivateUser_RejectsRequestsNotSignedBySystem()
         {
             using var controller = new TestableNotificationController(_models);
-            var resetIds = new List<Guid>();
-            for (int i = 0; i < 5; i++)
+            var valid = ActivationMailToken.Create(_uid, true);
+            string?[] tokens =
+            [
+                null, "", "x", ".", valid + "0", "9" + valid,
+                ActivationMailToken.Create(_uid + 1, true),
+                ActivationMailToken.Create(_uid, false),
+                ActivationMailToken.Create(_uid, true, DateTimeOffset.UtcNow.AddMinutes(-1)),
+            ];
+            foreach (var token in tokens)
             {
-                var view = (ViewResult)controller.ActivateUser(new UserProfileViewModel { UID = _uid, ResetPass = true });
-                Assert.Equal(i < 3 ? "~/Views/Notification/ActivateUser.cshtml" : "~/Views/Shared/AlertMessage.cshtml", view.ViewName);
-                resetIds.Add(_db.ResetUserPassword.Single(r => r.UID == _uid).ResetID);
+                Assert.Equal("~/Views/Shared/AlertMessage.cshtml", Activate(token));
             }
+            Assert.Empty(_db.ResetUserPassword);
+            Assert.Null(_db.UserProfile.Single(u => u.UID == _uid).UserProfileStatus!.CurrentLevel);
 
-            Assert.Equal(3, resetIds.Distinct().Count());
-            Assert.Equal("~/Views/Notification/ActivateUser.cshtml",
-                ((ViewResult)controller.ActivateUser(new UserProfileViewModel { UID = _uid + 1, ResetPass = true })).ViewName);
+            Assert.Equal("~/Views/Notification/ActivateUser.cshtml", Activate(valid));
+            Assert.Single(_db.ResetUserPassword);
+
+            string? Activate(string? token)
+                => ((ViewResult)controller.ActivateUser(new UserProfileViewModel { UID = _uid, ResetPass = true }, token)).ViewName;
         }
 
         [Theory]

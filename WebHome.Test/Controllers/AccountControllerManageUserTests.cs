@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using ModelCore.DataEntity;
 using ModelCore.Locale;
 using ModelCore.Models.ViewModel;
+using ModelCore.Security;
 using System.Reflection;
 using WebHome.Controllers;
 using WebHome.Test.Infrastructure;
@@ -57,6 +58,22 @@ namespace WebHome.Test.Controllers
 
             _controller.DeleteItem(target);
             Assert.Equal(!allowed, _db.UserProfile.Any(u => u.UID == target));
+        }
+
+        /// <summary>超過次數時須告知使用者，不可顯示已送出。</summary>
+        [Fact]
+        public void SendConfirmation_TellsUser_WhenOverLimit()
+        {
+            const int target = 990_001; // 次數為靜態計數，使用其他測試不會用到的帳號
+            _db.UserProfile.Add(new UserProfile { UID = target, PID = "mail-limit" });
+            _db.SaveChanges();
+            _controller.SignInAs(_db, Admin);
+
+            var messages = Enumerable.Range(0, 4)
+                .Select(_ => ((ViewResult)_controller.SendConfirmation(target)).Model as string).ToArray();
+
+            Assert.Equal(["確認信已送出!!", "確認信已送出!!", "確認信已送出!!", LoginThrottle.MailBlockedMessage], messages);
+            Assert.Equal(3, _controller.Notified.Count);
         }
 
         [Theory]

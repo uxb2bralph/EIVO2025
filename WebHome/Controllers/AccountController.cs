@@ -478,6 +478,11 @@ namespace WebHome.Controllers
                     return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
                 }
 
+                if (!LoginThrottle.TryAcquireMail("activate", item.UID))
+                {
+                    return View("~/Views/Shared/AlertMessage.cshtml", model: LoginThrottle.MailBlockedMessage);
+                }
+
                 SendActivation(item);
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "確認信已送出!!");
             }

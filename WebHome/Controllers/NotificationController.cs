@@ -147,7 +147,7 @@ namespace WebHome.Controllers
 
         }
 
-        public ActionResult ActivateUser([FromJsonOrForm] UserProfileViewModel viewModel)
+        public ActionResult ActivateUser([FromJsonOrForm] UserProfileViewModel viewModel, [FromQuery] string? token)
         {
             if (viewModel == null || !ModelState.IsValid)
             {
@@ -171,11 +171,11 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
 
-            // 本端點由系統以匿名 HTTP 呼叫，無法要求登入，故限制同一帳號的寄送次數
-            if (!LoginThrottle.TryAcquireMail(viewModel.ResetPass == true ? "activate-reset" : "activate", item.UID))
+            // 本端點由系統以匿名 HTTP 呼叫，無法要求登入，故只接受附有系統簽章的請求；寄送次數由觸發寄信的頁面限制
+            if (!ActivationMailToken.IsValid(token, item.UID, viewModel.ResetPass == true))
             {
-                CommonLib.Core.Utility.FileLogger.Logger.Warn($"帳號通知信寄送次數過多而略過，UID={item.UID}");
-                return View("~/Views/Shared/AlertMessage.cshtml", model: LoginThrottle.MailBlockedMessage);
+                CommonLib.Core.Utility.FileLogger.Logger.Warn($"帳號通知信的簽章無效或逾期而未寄送，UID={item.UID}");
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
 
             if (item.ResetUserPassword == null)
