@@ -1,5 +1,8 @@
+using System.Drawing.Printing;
 using System.Text;
 
+using CommonLib.Core.Utility;
+using InvoiceClient.Agent.POSHelper;
 using InvoiceClient.Helper;
 using InvoiceClient.Properties;
 using InvoiceClient.TransferManagement;
@@ -20,6 +23,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
         protected InvoiceWatcher? _AllowanceWatcher;
         protected InvoiceWatcher? _AllowanceCancellationWatcher;
         protected InvoiceWatcher? _PreparedInvoiceWatcher;
+        protected InvoiceWatcher? _PrintWatcher;
         protected TriumphLocalSettings _Settings;
 
         public ITabWorkItem? WorkItem { get; set; }
@@ -52,6 +56,10 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             };
             _PreparedInvoiceWatcher.StartUp();
 
+            // 列印 html 產生於 TriumphPreparedInvoiceWatcher 的 Response Path，由 POSPrintWatcher 接手列印
+            _PrintWatcher = CreatePrintWatcher(_PreparedInvoiceWatcher.ResponsePath);
+            _PrintWatcher?.StartUp();
+
             _InvoiceWatcher = new TriumphInvoiceWatcher(Path.Combine(fullPath, _Settings.Invoice!))
             {
                 PreparedInvoicePath = preparedInvoicePath,
@@ -68,6 +76,34 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             _AllowanceCancellationWatcher.StartUp();
         }
 
+        /// <summary>
+        /// 印表機無效時 POSPrintWatcher 會把檔案留在原處，使資料夾掃描不停空轉；
+        /// 沒有主視窗（Windows 服務）時則無法列印。這兩種情況都不掛載，html 保留在資料夾中。
+        /// </summary>
+        private InvoiceWatcher? CreatePrintWatcher(string printPath)
+        {
+            // 須先檢查主視窗：服務模式下 POSReady 可能因連不上伺服端而初始化失敗，不可影響其他資料夾
+            if (MainForm.AppMainForm == null)
+            {
+                Logger.Warn($"沒有主視窗，不自動列印發票：{printPath}");
+                return null;
+            }
+
+            string? printer = POSReady.Settings.DefaultPOSPrinter;
+            if (string.IsNullOrEmpty(printer) || !new PrinterSettings { PrinterName = printer }.IsValid)
+            {
+                Logger.Warn($"未設定印表機或印表機無效(DefaultPOSPrinter:{printer})，不自動列印發票：{printPath}");
+                return null;
+            }
+
+            return new POSPrintWatcher(printPath)
+            {
+                ContentName = "發票自動列印",
+                WaitingSeconds = _Settings.PreparedInvoiceWaitingSeconds,
+                TransferManager = this,
+            };
+        }
+
         public void PauseAll()
         {
             _InvoiceWatcher?.Dispose();
@@ -75,6 +111,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             _AllowanceWatcher?.Dispose();
             _AllowanceCancellationWatcher?.Dispose();
             _PreparedInvoiceWatcher?.Dispose();
+            _PrintWatcher?.Dispose();
         }
 
         public String ReportError()
@@ -96,6 +133,9 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             if (_PreparedInvoiceWatcher != null)
                 sb.Append(_PreparedInvoiceWatcher.ReportError());
 
+            if (_PrintWatcher != null)
+                sb.Append(_PrintWatcher.ReportError());
+
             return sb.ToString();
         }
 
@@ -106,6 +146,7 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
             _AllowanceWatcher?.Retry();
             _AllowanceCancellationWatcher?.Retry();
             _PreparedInvoiceWatcher?.Retry();
+            _PrintWatcher?.Retry();
         }
 
         public Type UIConfigType

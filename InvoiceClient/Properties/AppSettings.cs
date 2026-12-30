@@ -197,7 +197,7 @@ namespace InvoiceClient.Properties
     {
         /// <summary>發票列印資料夾名稱：開立發票的回覆 XML 存入此處，列印 html 產生於同名的 (Response) 資料夾。</summary>
         public string PreparedInvoice { get; set; } = "PreparedInvoice";
-        /// <summary>發票列印資料夾的檔案等待秒數，不受全域 WaitingSeconds 影響；0 表示不等待。</summary>
+        /// <summary>發票列印資料夾（含列印 html）的檔案等待秒數，不受全域 WaitingSeconds 影響；0 表示不等待。</summary>
         public int PreparedInvoiceWaitingSeconds { get; set; } = 5;
         /// <summary>需列印的 INDICATOR（分流註記）值，如 ["OT"]；空白表示都不列印。</summary>
         public string[] EnablePrintIndicator { get; set; } = [];
@@ -207,7 +207,8 @@ namespace InvoiceClient.Properties
         /// 呼叫 /DataView/ReviewInvoice 時附帶的列印樣式參數，只傳送 RenderStyleViewModel 本身宣告且有值的欄位
         /// （PaperStyle、PrintCuttingLine、UseCustomView、IsPDF…），繼承的查詢欄位（KeyID、DocID…）不會傳送。
         /// PaperStyle 須賣方已啟用「POS列印」才有效，否則伺服端一律改用 CBE 樣式。
+        /// IsPDF 為 true 時 html 不含 window.print()；自動列印必須如此，否則會與 POSPrintWatcher 的列印衝突而印不出來。
         /// </summary>
-        public RenderStyleViewModel? RenderStyle { get; set; } = new() { PaperStyle = "POS" };
+        public RenderStyleViewModel? RenderStyle { get; set; } = new() { PaperStyle = "POS", IsPDF = true };
     }
 }
