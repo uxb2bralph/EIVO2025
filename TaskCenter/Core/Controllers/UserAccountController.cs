@@ -257,7 +257,7 @@ namespace TaskCenter.Core.Controllers
             // 沿用舊版 UpdatePassword：留空則不變更原密碼。
             if (password != null)
             {
-                item.Password2 = ValidityAgent.MakePassword(password);
+                item.SetPassword(password);
             }
             item.Expiration = DateTime.Today.AddDays(
                 ModelExtension.Properties.AppSettings.Default.UserPasswordValidDays);

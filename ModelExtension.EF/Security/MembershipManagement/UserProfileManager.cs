@@ -53,6 +53,33 @@ namespace ModelCore.Security.MembershipManagement
         }
 
 
+        /// <summary>
+        /// 登入成功後將密碼升級為目前的雜湊格式，並清除可逆的 Password；失敗只記錄，不影響登入。
+        /// </summary>
+        public void UpgradePassword(UserProfile item, string newPassword2)
+        {
+            try
+            {
+                if (!ReplacePassword(item, newPassword2))
+                {
+                    return;
+                }
+
+                // 同步追蹤中的實體為已儲存狀態，避免後續 SubmitChanges 重複寫入
+                var entry = _db!.Entry(item);
+                entry.Property(u => u.Password2).OriginalValue = item.Password2 = newPassword2;
+                entry.Property(u => u.Password).OriginalValue = item.Password = null;
+            }
+            catch (Exception ex)
+            {
+                CommonLib.Core.Utility.FileLogger.Logger.Warn($"密碼雜湊升級失敗，UID={item.UID}，原因 => {ex.Message}");
+            }
+        }
+
+        /// <summary>獨立為 virtual 供單元測試替換（InMemory 不支援 ExecuteUpdate）。</summary>
+        protected virtual bool ReplacePassword(UserProfile item, string newPassword2)
+            => _db!.ReplacePassword(item.UID, item.Password, item.Password2, newPassword2);
+
         public bool UpdateUserProfileCert(int uid, X509Certificate2 cert)
         {
             UserProfile? item = this.EntityList.Where(u => u.UID == uid).FirstOrDefault();

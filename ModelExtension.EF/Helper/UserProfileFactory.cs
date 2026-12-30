@@ -41,28 +41,30 @@ namespace ModelCore.Security.MembershipManagement
 
         public static UserProfileWrapper? CreateInstance(UserProfileManager manager,string pid, string password)
         {
-            var profile = CreateInstance(manager, pid);
-            if (profile != null)
+            if (String.IsNullOrEmpty(password))
             {
-                CipherDecipherSrv cipher = new CipherDecipherSrv(10);
-                if (!String.IsNullOrEmpty(profile.Entity.Password) && password.Equals(cipher.decipher(profile.Entity.Password)))
-                {
-                    profile.Entity.Password = password;
-                    return profile;
-                }
-                else if (String.Compare(ValidityAgent.HashPassword(password), profile.Entity.Password2, true) == 0)
-                {
-                    profile.Entity.Password = password;
-                    return profile;
-                }
-                else if (String.Compare(ValidityAgent.MakePassword(password), profile.Entity.Password2, true) == 0)
-                {
-                    profile.Entity.Password = password;
-                    return profile;
-                }
+                return null;
             }
 
-            return null;
+            var profile = CreateInstance(manager, pid);
+            if (profile == null)
+            {
+                PasswordSecurity.VerifyDummy(password);
+                return null;
+            }
+
+            if (!profile.Entity.VerifyPassword(password, out bool needsUpgrade))
+            {
+                return null;
+            }
+
+            if (needsUpgrade || !String.IsNullOrEmpty(profile.Entity.Password))
+            {
+                manager.UpgradePassword(profile.Entity,
+                    needsUpgrade ? PasswordSecurity.Hash(password) : profile.Entity.Password2!);
+            }
+
+            return profile;
         }
 
         public static UserProfileWrapper? CreateInstance(UserProfileManager manager,string pid)

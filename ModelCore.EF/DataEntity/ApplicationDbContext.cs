@@ -2918,7 +2918,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.MobilePhone).HasMaxLength(24);
             entity.Property(e => e.PID).HasMaxLength(32);
             entity.Property(e => e.Password).HasMaxLength(64);
-            entity.Property(e => e.Password2).HasMaxLength(64);
+            entity.Property(e => e.Password2).HasMaxLength(256);
             entity.Property(e => e.Phone).HasMaxLength(64);
             entity.Property(e => e.Phone2).HasMaxLength(64);
             entity.Property(e => e.PostalCode).HasMaxLength(16);

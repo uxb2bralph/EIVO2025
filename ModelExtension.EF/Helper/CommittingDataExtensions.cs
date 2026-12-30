@@ -10,6 +10,7 @@ using ModelCore.Helper;
 using ModelCore.Locale;
 using ModelCore.Models.ViewModel;
 using ModelCore.Notification;
+using ModelCore.Security;
 using ModelCore.Security.MembershipManagement;
 using Newtonsoft.Json;
 using System;
@@ -340,7 +341,7 @@ namespace ModelCore.Helper
         {
             if (!String.IsNullOrEmpty(viewModel.Password))
             {
-                item.Password2 = ValidityAgent.MakePassword(viewModel.Password);
+                item.SetPassword(viewModel.Password);
                 if (viewModel.WaitForCheck == true)
                     item.UserProfileStatus!.CurrentLevel = (int)Naming.MemberStatusDefinition.Checked;
             }

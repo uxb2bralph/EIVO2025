@@ -37,9 +37,7 @@ namespace TaskCenter.Core.Handlers
         {
             try
             {
-                // Hash the password (you should use a proper password hashing library like BCrypt)
-                var hashedPassword = loginDto.Password?.ComputeSHA256Hash() ?? string.Empty;
-                _logger.LogInformation("Login attempt - Id: {Id}, HashedPassword: {HashedPassword}", loginDto.Id, hashedPassword);
+                _logger.LogInformation("Login attempt - Id: {Id}", loginDto.Id);
 
                 UserProfileManager manager = new UserProfileManager(new GenericDbContext<ApplicationDbContext>(_unitOfWork.Context));
                 var user = UserProfileFactory.CreateInstance(manager, loginDto.Id ?? "", loginDto.Password ?? "");

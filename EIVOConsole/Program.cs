@@ -3,6 +3,7 @@ using ModelCore.InvoiceManagement;
 using ModelCore.Locale;
 using ModelCore.Models;
 using ModelCore.Helper;
+using ModelCore.Security;
 using CommonLib.Utility;
 using ModelCore.InvoiceManagement.InvoiceProcess;
 using InvoiceClient.Agent.TurnkeyProcess;
@@ -56,12 +57,18 @@ namespace EIVOConsole
                         ProcessorUnit.Program.Main(args.Skip(1).ToArray());
                         break; // Placeholder for future functionality
 
+                    case "pwd":
+                        MigrateLegacyPassword(args.Length > 1 && args[1].Equals("run", StringComparison.OrdinalIgnoreCase));
+                        break;
+
                     default:
                         Console.WriteLine(@"
 Use command:
     001    執行前期空白發票號結算
     settings    顯示目前設定值
     pu    執行 ProcessorUnit
+    pwd    統計尚未轉換的舊密碼（不寫入）
+    pwd run    將舊密碼批次轉為加鹽雜湊並清除可逆欄位
 ");
                         break;
                 }
@@ -79,6 +86,20 @@ Use command:
                 }));
             }
         }
+
+        private static void MigrateLegacyPassword(bool apply)
+        {
+            using var db = new ApplicationDbContext();
+            var result = LegacyPasswordMigrator.Run(db, apply);
+
+            Console.WriteLine(apply ? "舊密碼轉換完成" : "舊密碼統計（未寫入）");
+            Console.WriteLine($"  轉為加鹽雜湊：{result.Converted}");
+            Console.WriteLine($"  僅清除可逆欄位：{result.ClearedOnly}");
+            Console.WriteLine($"  處理期間已變更而略過：{result.Conflicts}");
+            Console.WriteLine($"  兩欄密碼不同（以 Password2 為準）：{result.MismatchedUids.Count}  UID: {String.Join(",", result.MismatchedUids)}");
+            Console.WriteLine($"  無法辨識、需重設密碼：{result.UnresolvedUids.Count}  UID: {String.Join(",", result.UnresolvedUids)}");
+        }
+
         private static void ProcessVacantInvoiceNo(string? strYear,string? strPeriod,string? strSellerId)
         {
             DateTime calcPeriod = DateTime.Today.AddMonths(-2);

@@ -18,7 +18,6 @@ namespace ModelCore.DTOs
                 UID = user.UID,
                 UserName = user.UserName,
                 PID = user.PID,
-                Password = user.Password,
                 ContactTitle = user.ContactTitle,
                 Address = user.Address,
                 City = user.City,
@@ -35,7 +34,6 @@ namespace ModelCore.DTOs
                 AuthID = user.AuthID,
                 LevelID = user.LevelID,
                 ThemeName = user.ThemeName,
-                Password2 = user.Password2,
                 MailID = user.MailID,
                 RoleID = currentRole?.RoleID,
                 RoleName = currentRole?.UserRoleDefinition?.Role,
@@ -50,8 +48,6 @@ namespace ModelCore.DTOs
         public string? UserName { get; set; }
 
         public string PID { get; set; } = null!;
-
-        public string? Password { get; set; }
 
         public string? ContactTitle { get; set; }
 
@@ -84,8 +80,6 @@ namespace ModelCore.DTOs
         public int? LevelID { get; set; }
 
         public string? ThemeName { get; set; }
-
-        public string? Password2 { get; set; }
 
         public string? MailID { get; set; }
 
