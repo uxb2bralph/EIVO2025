@@ -34,6 +34,10 @@ namespace TaskCenter.Properties
 
         public long TimeoutTicks { get; set; } = 86400000000000;
         public string[] AllowCORS { get; set; } = { "http://localhost:5000", "http://localhost:5050", "http://localhost:5173", "https://egui.uxifs.com", "https://eguitest.uxifs.com" };
+        /// <summary>
+        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則信任任何來源（與 WebHome 相同）。
+        /// </summary>
+        public string[] KnownProxies { get; set; } = [];
         public double LoginExpireMinutes { get; set; } = 1440 * 7;
         public JwtSettings Jwt { get; set; } = new JwtSettings();   
         public LicenseSettings License { get; set; } = new LicenseSettings();

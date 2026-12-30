@@ -2,6 +2,7 @@ using CommonLib.Core.Utility;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.SpaServices;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,21 @@ namespace TaskCenter
             builder.Logging.AddFilter<EventLogLoggerProvider>((category, level) => false);
 
             builder.Services.AddMemoryCache();
+
+            // 位於反向代理之後：以 X-Forwarded-For 還原用戶端 IP，否則登入限流會把所有使用者視為同一來源
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
+                options.KnownIPNetworks.Clear();
+                options.KnownProxies.Clear();
+                foreach (var proxy in AppSettings.Default.KnownProxies ?? [])
+                {
+                    if (System.Net.IPAddress.TryParse(proxy, out var address))
+                    {
+                        options.KnownProxies.Add(address);
+                    }
+                }
+            });
 
             // 註冊 Cookie & JWT Authentication
             var jwtKey = AppSettings.Default.Jwt.SecurityKey ?? "change_this_secret_key_please";
@@ -262,6 +278,9 @@ namespace TaskCenter
             builder.Services.AddHostedService<InvoiceProcessBackgroundService>();
 
             var app = builder.Build();
+
+            // 須在其他 middleware 之前，後續取得的 RemoteIpAddress 才是用戶端 IP
+            app.UseForwardedHeaders();
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())

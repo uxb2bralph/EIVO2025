@@ -171,6 +171,13 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
 
+            // 本端點由系統以匿名 HTTP 呼叫，無法要求登入，故限制同一帳號的寄送次數
+            if (!LoginThrottle.TryAcquireMail(viewModel.ResetPass == true ? "activate-reset" : "activate", item.UID))
+            {
+                CommonLib.Core.Utility.FileLogger.Logger.Warn($"帳號通知信寄送次數過多而略過，UID={item.UID}");
+                return View("~/Views/Shared/AlertMessage.cshtml", model: LoginThrottle.MailBlockedMessage);
+            }
+
             if (item.ResetUserPassword == null)
             {
                 item.ResetUserPassword = new ResetUserPassword { };
@@ -419,6 +426,14 @@ namespace WebHome.Controllers
         public ActionResult NotifyTwoFactorSettings([FromJsonOrForm] UserProfileViewModel viewModel)
         {
             ViewBag.ViewModel = viewModel;
+
+            // 登入前即可使用；已登入的管理者可能連續替多個帳號重送，只限制匿名來源
+            if (User.Identity?.IsAuthenticated != true
+                && !LoginThrottle.TryAcquireMail(HttpContext.Connection.RemoteIpAddress))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: LoginThrottle.MailBlockedMessage);
+            }
+
             if (viewModel.KeyID != null)
             {
                 viewModel.UID = viewModel.DecryptKeyValue();
@@ -433,6 +448,11 @@ namespace WebHome.Controllers
             if (item == null)
             {
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
+            }
+
+            if (!LoginThrottle.TryAcquireMail("2fa", item.UID))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: LoginThrottle.MailBlockedMessage);
             }
 
             item = item.PrepareTwoFactorKey(models);

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using ModelCore.DataEntity;
 using ModelCore.Locale;
 using ModelCore.Resource;
+using ModelCore.Security;
 using ModelCore.Security.MembershipManagement;
 using ModelCore.DataEntityWrapper;
 using WebHome.Infrastructure.Auditing;
@@ -28,8 +29,18 @@ namespace WebHome.Helper
 
         public bool ProcessLogin(string pid, string password, out string msg, out UserProfileWrapper? member)
         {
-            using UserProfileManager models = new UserProfileManager();
-            member = UserProfileFactory.CreateInstance(models, pid, password);
+            if (!LoginThrottle.TryVerify(LoginThrottle.PasswordScope, pid, controller.HttpContext.Connection.RemoteIpAddress,
+                () =>
+                {
+                    using UserProfileManager models = new UserProfileManager();
+                    return UserProfileFactory.CreateInstance(models, pid, password);
+                }, out member))
+            {
+                msg = LoginThrottle.BlockedMessage;
+                AuditTrail.LogSecurityEvent(controller.HttpContext, AuditCategory.LoginFailed, null, pid, "帳號密碼", msg);
+                return false;
+            }
+
             bool auth = processLoginUsingRole(out msg, member, pid, "帳號密碼");
             //if (up != null)
             //{

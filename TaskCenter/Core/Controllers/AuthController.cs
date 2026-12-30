@@ -41,6 +41,7 @@ namespace TaskCenter.Core.Controllers
         [ProducesResponseType(typeof(ResponseDto<LoginResultDto>), 200)]
         [ProducesResponseType(typeof(BaseResponseDto), 400)]
         [ProducesResponseType(typeof(BaseResponseDto), 401)]
+        [ProducesResponseType(typeof(BaseResponseDto), 429)]
         public async Task<IActionResult> Login([FromBody] LoginDto loginDto)
         {
             try
@@ -53,6 +54,10 @@ namespace TaskCenter.Core.Controllers
                 }
 
                 return CreateSuccessResponse(result, "Auth.LoginSuccess");
+            }
+            catch (LoginThrottledException ex)
+            {
+                return CreateErrorResponse(429, ex.Message);
             }
             catch (Exception ex)
             {

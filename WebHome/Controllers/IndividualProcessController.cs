@@ -340,7 +340,13 @@ namespace WebHome.Controllers
             }
 
             using UserProfileManager userManager = new UserProfileManager(models);
-            var item = UserProfileFactory.CreateInstance(userManager, viewModel.PID, viewModel.Password);
+            if (!ModelCore.Security.LoginThrottle.TryVerify(ModelCore.Security.LoginThrottle.PasswordScope, viewModel.PID, HttpContext.Connection.RemoteIpAddress,
+                () => UserProfileFactory.CreateInstance(userManager, viewModel.PID, viewModel.Password), out var item))
+            {
+                ModelState.AddModelError("PID", ModelCore.Security.LoginThrottle.BlockedMessage);
+                return View("~/Views/Shared/ReportInputError.cshtml");
+            }
+
             if (item == null)
             {
                 ModelState.AddModelError("PID", "登入失敗!!");

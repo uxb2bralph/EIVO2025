@@ -1,0 +1,145 @@
+using System.Net;
+using CommonLib.Core.DataWork;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using ModelCore.DataEntity;
+using ModelCore.Models.ViewModel;
+using ModelCore.Security;
+using WebHome.Controllers;
+using WebHome.Helper;
+using WebHome.Models.ViewModel;
+using WebHome.Test.Infrastructure;
+
+namespace WebHome.Test.Controllers
+{
+    /// <summary>登入與帳號信件端點的次數限制（預設：同帳號 3 封、同 IP 10 次）。</summary>
+    public class AccountMailThrottleTests : IDisposable
+    {
+        private static int _nextUid = 700_000;
+        private readonly int _uid = Interlocked.Add(ref _nextUid, 100);
+        private readonly TestApplicationDbContext _db = new($"MailThrottle_{Guid.NewGuid():N}");
+        private readonly GenericDbContext<ApplicationDbContext> _models;
+
+        public AccountMailThrottleTests()
+        {
+            _models = new GenericDbContext<ApplicationDbContext>(_db);
+            for (int i = 0; i < 20; i++)
+            {
+                _db.UserProfile.Add(new UserProfile
+                {
+                    UID = _uid + i,
+                    PID = $"user{_uid + i}",
+                    UserProfileStatus = new UserProfileStatus(),
+                    UserProfileExtension = new UserProfileExtension { TwoFactorKey = "key" },
+                });
+            }
+            _db.SaveChanges();
+        }
+
+        public void Dispose() => _db.Dispose();
+
+        private IPAddress IP => new(new byte[] { 172, 16, (byte)(_uid >> 8), (byte)_uid });
+
+        [Fact]
+        public void ActivateUser_SkipsWithoutChangingAccount_WhenOverLimit()
+        {
+            using var controller = new TestableNotificationController(_models);
+            var resetIds = new List<Guid>();
+            for (int i = 0; i < 5; i++)
+            {
+                var view = (ViewResult)controller.ActivateUser(new UserProfileViewModel { UID = _uid, ResetPass = true });
+                Assert.Equal(i < 3 ? "~/Views/Notification/ActivateUser.cshtml" : "~/Views/Shared/AlertMessage.cshtml", view.ViewName);
+                resetIds.Add(_db.ResetUserPassword.Single(r => r.UID == _uid).ResetID);
+            }
+
+            Assert.Equal(3, resetIds.Distinct().Count());
+            Assert.Equal("~/Views/Notification/ActivateUser.cshtml",
+                ((ViewResult)controller.ActivateUser(new UserProfileViewModel { UID = _uid + 1, ResetPass = true })).ViewName);
+        }
+
+        [Theory]
+        [InlineData(false, 10)]
+        [InlineData(true, 15)]
+        public void NotifyTwoFactorSettings_LimitsAnonymousSourceOnly(bool authenticated, int expected)
+        {
+            using var controller = new TestableNotificationController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+            if (authenticated)
+            {
+                controller.HttpContext.User = new(new System.Security.Claims.ClaimsIdentity("Test"));
+            }
+
+            var sent = Enumerable.Range(0, 15).Count(i => ((ViewResult)controller.NotifyTwoFactorSettings(
+                new UserProfileViewModel { UID = _uid + i })).ViewName == "~/Views/Notification/NotifyTwoFactorSettings.cshtml");
+            Assert.Equal(expected, sent);
+        }
+
+        [Fact]
+        public void NotifyTwoFactorSettings_LimitsPerAccount()
+        {
+            using var controller = new TestableNotificationController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+            var sent = Enumerable.Range(0, 5).Count(_ => ((ViewResult)controller.NotifyTwoFactorSettings(
+                new UserProfileViewModel { UID = _uid })).ViewName == "~/Views/Notification/NotifyTwoFactorSettings.cshtml");
+            Assert.Equal(3, sent);
+        }
+
+        [Fact]
+        public void CommitToResetPass_LimitsPerAccountAndPerSource()
+        {
+            using var controller = new TestableAccountController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+
+            // 同帳號 5 次只寄 3 封；其餘帳號至來源 10 次為止
+            for (int i = 0; i < 15; i++)
+            {
+                controller.ModelState.Clear();
+                controller.CommitToResetPass(new LoginViewModel { PID = $"user{(i < 5 ? _uid : _uid + i)}" });
+            }
+
+            Assert.Equal(3, controller.ResetMails.Count(uid => uid == _uid));
+            Assert.Equal(5, controller.ResetMails.Count(uid => uid != _uid));
+            Assert.Equal(LoginThrottle.MailBlockedMessage, controller.ModelState["PID"]!.Errors.Single().ErrorMessage);
+        }
+
+        /// <summary>已達上限時須在存取資料庫前就拒絕。</summary>
+        [Fact]
+        public void ProcessLogin_IsRejected_WhenOverLimit()
+        {
+            using var controller = new TestableAccountController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+            for (int i = 0; i < 5; i++)
+            {
+                LoginThrottle.TryVerify<string>(LoginThrottle.PasswordScope, "throttled", IP, () => null, out _);
+            }
+
+            Assert.False(new LoginHandler(controller).ProcessLogin("throttled", "x", out var msg, out var member));
+            Assert.Equal(LoginThrottle.BlockedMessage, msg);
+            Assert.Null(member);
+        }
+
+        private sealed class TestableNotificationController : NotificationController
+        {
+            public TestableNotificationController(GenericDbContext<ApplicationDbContext> dbContext)
+                : base(new ServiceCollection().BuildServiceProvider())
+            {
+                models = dbContext;
+                this.UseTestHttpContext();
+            }
+        }
+
+        private sealed class TestableAccountController : AccountController
+        {
+            public List<int> ResetMails { get; } = new();
+
+            public TestableAccountController(GenericDbContext<ApplicationDbContext> dbContext)
+                : base(new ServiceCollection().BuildServiceProvider())
+            {
+                models = dbContext;
+                this.UseTestHttpContext();
+            }
+
+            protected override void SendResetPassword(UserProfile item) => ResetMails.Add(item.UID);
+        }
+    }
+}

@@ -80,6 +80,18 @@ namespace ModelExtension.Properties
         public double SessionTimeout { get; set; } = 20;
         public String EINVTurnkeyRoot { get; set; } = "C:\\EINVTurnkey";
         public int UserPasswordValidDays { get; set; } = 180;
+        /// <summary>登入失敗與寄信頻率的計次時間窗（分鐘）；以下各上限設為 0 表示不限制。</summary>
+        public int LoginFailureWindowInMinutes { get; set; } = 15;
+        /// <summary>同一帳號、同一來源 IP 的登入失敗上限。</summary>
+        public int LoginFailureLimitPerAccountAndIP { get; set; } = 5;
+        /// <summary>同一帳號不分來源的登入失敗上限；設得較寬，避免他人故意鎖住帳號。</summary>
+        public int LoginFailureLimitPerAccount { get; set; } = 20;
+        /// <summary>同一來源 IP 不分帳號的登入失敗上限。</summary>
+        public int LoginFailureLimitPerIP { get; set; } = 50;
+        /// <summary>同一帳號同一種帳號信件（重設密碼、啟用、兩步驟驗證）的寄送上限。</summary>
+        public int AccountMailLimitPerAccount { get; set; } = 3;
+        /// <summary>同一來源 IP 匿名要求帳號信件的上限。</summary>
+        public int AccountMailLimitPerIP { get; set; } = 10;
         public string EV8D_ID { get; set; } = "";
         public string EV8D_PASSWORD { get; set; } = "";
         public String EV8D_SMS { get; set; } = "http://api.every8d.com/API21/SOAP/SMS.asmx";

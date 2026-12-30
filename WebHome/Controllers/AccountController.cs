@@ -62,7 +62,14 @@ namespace WebHome.Controllers
             if(WebHome.Properties.AppSettings.Default.UseGoogleAuthenticator)
             {
                 using UserProfileManager userManager = new UserProfileManager(models!);
-                var profile = UserProfileFactory.CreateInstance(userManager, viewModel.PID!, viewModel.Password!);
+                if (!LoginThrottle.TryVerify(LoginThrottle.PasswordScope, viewModel.PID, HttpContext.Connection.RemoteIpAddress,
+                    () => UserProfileFactory.CreateInstance(userManager, viewModel.PID!, viewModel.Password!), out var profile))
+                {
+                    AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, viewModel.PID, "帳號密碼(兩步驟驗證)", LoginThrottle.BlockedMessage);
+                    ModelState.AddModelError("PID", LoginThrottle.BlockedMessage);
+                    return View("~/Views/Account/CbsLogin.cshtml");
+                }
+
                 if (profile == null)
                 {
                     AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, viewModel.PID, "帳號密碼(兩步驟驗證)", "帳號或密碼錯誤");
@@ -132,7 +139,16 @@ namespace WebHome.Controllers
 
             viewModel.CodeDigit = viewModel.CodeDigit.GetEfficientString()?.Replace(" ", "");
             TwoFactorAuthenticator TwoFacAuth = new TwoFactorAuthenticator();
-            if (!TwoFacAuth.ValidateTwoFactorPIN(Encoding.Default.GetBytes(item.UserProfileExtension.TwoFactorKey), viewModel.CodeDigit))
+            if (!LoginThrottle.TryVerify(LoginThrottle.PinScope, item.PID, HttpContext.Connection.RemoteIpAddress,
+                () => TwoFacAuth.ValidateTwoFactorPIN(Encoding.Default.GetBytes(item.UserProfileExtension.TwoFactorKey), viewModel.CodeDigit) ? item : null,
+                out var verified))
+            {
+                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", LoginThrottle.BlockedMessage);
+                ModelState.AddModelError("CodeDigit", LoginThrottle.BlockedMessage);
+                return View("~/Views/Shared/ReportInputError.cshtml");
+            }
+
+            if (verified == null)
             {
                 AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", "驗證碼錯誤");
                 ModelState.AddModelError("CodeDigit", "login failed !!");
@@ -208,10 +224,21 @@ namespace WebHome.Controllers
                 return View("ForgetPassword");
             }
 
+            // 先限制來源再查帳號，一併避免大量試探帳號是否存在
+            if (!LoginThrottle.TryAcquireMail(HttpContext.Connection.RemoteIpAddress))
+            {
+                ModelState.AddModelError("PID", LoginThrottle.MailBlockedMessage);
+                return View("ForgetPassword");
+            }
+
             var item = models.GetTable<UserProfile>().Where(u => u.PID == viewModel.PID).FirstOrDefault();
             if (item == null)
             {
                 ModelState.AddModelError("PID", "帳號錯誤!!");
+            }
+            else if (!LoginThrottle.TryAcquireMail("reset", item.UID))
+            {
+                ModelState.AddModelError("PID", LoginThrottle.MailBlockedMessage);
             }
 
             if (!ModelState.IsValid)
@@ -219,10 +246,13 @@ namespace WebHome.Controllers
                 return View("ForgetPassword");
             }
 
-            item.NotifyToResetPassword();
+            SendResetPassword(item!);
             return View("ForgetPassword", model: "重設密碼信件已送出至您的信箱!!");
 
         }
+
+        /// <summary>寄送重設密碼信；獨立為 virtual，避免單元測試實際寄信。</summary>
+        protected virtual void SendResetPassword(UserProfile item) => item.NotifyToResetPassword();
 
 
 

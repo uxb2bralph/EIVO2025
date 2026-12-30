@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using ModelCore.DataEntity;
 using ModelCore.DTOs;
+using ModelCore.Security;
 using ModelCore.Security.MembershipManagement;
 using System.Data.Entity;
 using System.IdentityModel.Tokens.Jwt;
@@ -18,6 +19,9 @@ using TaskCenter.Properties;
 
 namespace TaskCenter.Core.Handlers
 {
+    /// <summary>登入失敗次數已達上限，未進行驗證。</summary>
+    public sealed class LoginThrottledException() : Exception(LoginThrottle.BlockedMessage);
+
     public class LoginHandler
     {
         private readonly IUnitOfWork _unitOfWork;
@@ -40,7 +44,12 @@ namespace TaskCenter.Core.Handlers
                 _logger.LogInformation("Login attempt - Id: {Id}", loginDto.Id);
 
                 UserProfileManager manager = new UserProfileManager(new GenericDbContext<ApplicationDbContext>(_unitOfWork.Context));
-                var user = UserProfileFactory.CreateInstance(manager, loginDto.Id ?? "", loginDto.Password ?? "");
+                if (!LoginThrottle.TryVerify(LoginThrottle.PasswordScope, loginDto.Id, context.Connection.RemoteIpAddress,
+                    () => UserProfileFactory.CreateInstance(manager, loginDto.Id ?? "", loginDto.Password ?? ""), out var user))
+                {
+                    _logger.LogWarning("Login throttled - Id: {Id}, IP: {ClientIP}", loginDto.Id, context.Connection.RemoteIpAddress);
+                    throw new LoginThrottledException();
+                }
 
                 if (user == null)
                 {
@@ -55,7 +64,7 @@ namespace TaskCenter.Core.Handlers
 
                 return await SignIn(context, user.Entity);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not LoginThrottledException)
             {
                 _logger.LogError(ex, "Error during authentication for user: {Id}", loginDto.Id);
                 throw;
