@@ -1,6 +1,7 @@
 ﻿using CommonLib.Core.Utility;
 using CommonLib.Utility.Properties;
 using ModelCore.Locale;
+using ModelCore.Models.ViewModel;
 using ModelCore.Schema.TXN;
 using System;
 using System.Collections.Generic;
@@ -202,5 +203,11 @@ namespace InvoiceClient.Properties
         public string[] EnablePrintIndicator { get; set; } = [];
         /// <summary>伺服端 /DataView/ReviewInvoice 完整網址；空白則依 InvoiceClient_WS_Invoice_eInvoiceServiceClient 推得同一站台。</summary>
         public string? ReviewInvoiceUrl { get; set; }
+        /// <summary>
+        /// 呼叫 /DataView/ReviewInvoice 時附帶的列印樣式參數，只傳送 RenderStyleViewModel 本身宣告且有值的欄位
+        /// （PaperStyle、PrintCuttingLine、UseCustomView、IsPDF…），繼承的查詢欄位（KeyID、DocID…）不會傳送。
+        /// PaperStyle 須賣方已啟用「POS列印」才有效，否則伺服端一律改用 CBE 樣式。
+        /// </summary>
+        public RenderStyleViewModel? RenderStyle { get; set; } = new() { PaperStyle = "POS" };
     }
 }

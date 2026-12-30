@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -6,7 +8,9 @@ using CommonLib.Core.Utility;
 using CommonLib.Utility;
 using InvoiceClient.Helper;
 using InvoiceClient.Properties;
+using ModelCore.Models.ViewModel;
 using ModelCore.Schema.TXN;
+using Newtonsoft.Json;
 
 namespace InvoiceClient.Agent.TriumphCSVHelper
 {
@@ -19,6 +23,15 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
     public class TriumphPreparedInvoiceWatcher : InvoiceWatcher
     {
         private static readonly Regex __InvoiceNumber = new(@"^[A-Z]{2}[0-9]{8}$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// 可由設定傳送的列印樣式欄位。只取 RenderStyleViewModel 本身宣告的欄位：
+        /// 繼承的 KeyID、DocID 在伺服端優先於發票號碼，若一併送出會讓每張發票都取得同一份內容。
+        /// </summary>
+        private static readonly PropertyInfo[] __RenderStyleProperties = typeof(RenderStyleViewModel)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(p => !p.IsDefined(typeof(JsonIgnoreAttribute)))
+            .ToArray();
 
         public TriumphPreparedInvoiceWatcher(string fullPath) : base(fullPath)
         {
@@ -124,12 +137,15 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
         private static byte[] DownloadPrintHtml(AutomationItemInvoice invoice)
         {
             // 發票號碼跨年度可能重複，ReviewInvoice 需要賣方統編與發票日期才能查到發票
-            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            var form = new Dictionary<string, string>
             {
                 ["InvoiceNo"] = invoice.InvoiceNumber,
                 ["ReceiptNo"] = invoice.SellerId ?? "",
                 ["InvoiceDate"] = invoice.InvoiceDate ?? "",
-            });
+            };
+            AppendRenderStyle(form, AppSettings.Default.TriumphCSVSettings?.RenderStyle);
+
+            using var content = new FormUrlEncodedContent(form);
             using var request = new HttpRequestMessage(HttpMethod.Post, ReviewInvoiceUrl) { Content = content };
             using var timeout = new CancellationTokenSource(Settings.Default.WS_TimeoutInMilliSeconds);
             using var response = TheHttpClient.Send(request, timeout.Token);
@@ -150,6 +166,21 @@ namespace InvoiceClient.Agent.TriumphCSVHelper
                 throw new InvalidDataException($"伺服端回覆的內容不是這張發票：{(text.Length > 500 ? text.Substring(0, 500) : text)}");
             }
             return html;
+        }
+
+        private static void AppendRenderStyle(Dictionary<string, string> form, RenderStyleViewModel? renderStyle)
+        {
+            if (renderStyle == null)
+                return;
+
+            foreach (var property in __RenderStyleProperties)
+            {
+                string? value = Convert.ToString(property.GetValue(renderStyle), CultureInfo.InvariantCulture);
+                if (!string.IsNullOrEmpty(value))
+                {
+                    form[property.Name] = value;
+                }
+            }
         }
 
         /// <summary>未設定時，依發票服務網址 …/api/InvoiceService 推得同一站台的 …/DataView/ReviewInvoice。</summary>
