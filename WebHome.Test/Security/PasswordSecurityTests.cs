@@ -4,6 +4,7 @@ using CommonLib.Core.DataWork;
 using CommonLib.Utility;
 using Microsoft.EntityFrameworkCore;
 using ModelCore.DataEntity;
+using ModelCore.Locale;
 using ModelCore.Security;
 using ModelCore.Security.MembershipManagement;
 using WebHome.Test.Infrastructure;
@@ -116,6 +117,21 @@ namespace WebHome.Test.Security
 
             Assert.Null(UserProfileFactory.CreateInstance(manager, pid, password!));
             Assert.Equal(0, manager.ReplaceCount);
+        }
+
+        /// <summary>GetUserProfileByPID 也用於記住我 Cookie 與已登入使用者的載入。</summary>
+        [Theory]
+        [InlineData(null, true)]
+        [InlineData((int)Naming.MemberStatusDefinition.Checked, true)]
+        [InlineData((int)Naming.MemberStatusDefinition.Mark_To_Delete, false)]
+        public void DisabledAccount_CannotLogin(int? levelId, bool allowed)
+        {
+            var manager = CreateManager(null, PasswordSecurity.Hash(Password));
+            _db.UserProfile.Single().LevelID = levelId;
+            _db.SaveChanges();
+
+            Assert.Equal(allowed, UserProfileFactory.CreateInstance(manager, "user", Password) != null);
+            Assert.Equal(allowed, manager.GetUserProfileByPID("user") != null);
         }
 
         [Fact]

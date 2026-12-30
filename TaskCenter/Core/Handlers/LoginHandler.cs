@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 using ModelCore.DataEntity;
 using ModelCore.DTOs;
+using ModelCore.Locale;
 using ModelCore.Security;
 using ModelCore.Security.MembershipManagement;
 using System.Data.Entity;
@@ -76,7 +77,7 @@ namespace TaskCenter.Core.Handlers
         {
             try
             {
-                UserProfile? user = _unitOfWork.Context.UserProfile.Where(u => u.PID == pid)
+                UserProfile? user = _unitOfWork.Context.UserProfile.Where(u => u.PID == pid && u.LevelID != (int)Naming.MemberStatusDefinition.Mark_To_Delete)
                     .FirstOrDefault();
 
                 if (user == null)
@@ -171,7 +172,8 @@ namespace TaskCenter.Core.Handlers
                 }
 
                 // Get user profile
-                var user = _unitOfWork.Context.UserProfile.Where(u => u.UID == userProfileId).FirstOrDefault();
+                var user = _unitOfWork.Context.UserProfile.Where(u => u.UID == userProfileId
+                    && u.LevelID != (int)Naming.MemberStatusDefinition.Mark_To_Delete).FirstOrDefault();
                 if (user == null)
                 {
                     _logger.LogWarning("User not found for refresh token: {UserProfileId}", userProfileId);

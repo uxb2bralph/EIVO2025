@@ -46,9 +46,10 @@ namespace ModelCore.Security.MembershipManagement
             return item == null ? null : BuildLoginProfile(item);
         }
 
+        /// <summary>以帳號載入登入使用者；已停用（LevelID 為 Mark_To_Delete）的帳號視為不存在。</summary>
         public UserProfileWrapper? GetUserProfileByPID(string pid)
         {
-            var item = LoginUserProfile.Where(u => u.PID == pid/* & u.UserProfileStatus.CurrentLevel != (int)Naming.MemberStatusDefinition.Mark_To_Delete*/).FirstOrDefault();
+            var item = LoginUserProfile.Where(u => u.PID == pid && u.LevelID != (int)Naming.MemberStatusDefinition.Mark_To_Delete).FirstOrDefault();
             return item == null ? null : BuildLoginProfile(item);
         }
 
@@ -105,7 +106,8 @@ namespace ModelCore.Security.MembershipManagement
 
         public UserProfileWrapper? GetUserProfile(X509Certificate2 cert)
         {
-            UserAuth? auth = GetTable<UserAuth>().Where(a => a.Thumbprint == cert.Thumbprint).FirstOrDefault();
+            UserAuth? auth = GetTable<UserAuth>().Where(a => a.Thumbprint == cert.Thumbprint
+                && a.UserProfile.LevelID != (int)Naming.MemberStatusDefinition.Mark_To_Delete).FirstOrDefault();
             if (auth != null && auth.AuthID == auth.UserProfile.UserAuth.OrderByDescending(a => a.AuthID).FirstOrDefault()?.AuthID)
             {
                 return GetUserProfile(auth.UID);
