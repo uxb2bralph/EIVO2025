@@ -22,6 +22,8 @@ using WebHome.Models.ViewModel;
 using ModelCore.Models.ViewModel;
 using WebHome.Properties;
 using ModelCore.DataEntity;
+using ModelCore.DataEntityWrapper;
+using ModelCore.Security;
 using ModelCore.Locale;
 
 using CommonLib.Utility;
@@ -72,17 +74,19 @@ namespace WebHome.Controllers
         [Authorize]
         public ActionResult EditItem(UserProfileViewModel viewModel)
         {
+            if (!HttpContext.GetUser().CanEditUser(models!, viewModel.UID))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
+            }
+
+            return LoadEditItem(viewModel);
+        }
+
+        /// <summary>載入帳號編輯資料；呼叫端須先確認授權。</summary>
+        private ViewResult LoadEditItem(UserProfileViewModel viewModel)
+        {
             ViewBag.ViewModel = viewModel;
             var item = models.GetTable<UserProfile>().Where(u => u.UID == viewModel.UID).FirstOrDefault();
-
-            if (item == null)
-            {
-                if (viewModel.ResetID.HasValue)
-                {
-                    item = models.GetTable<ResetUserPassword>().Where(r => r.ResetID == viewModel.ResetID)
-                        .Select(r => r.UIDNavigation).FirstOrDefault();
-                }
-            }
 
             if (item != null)
             {
@@ -114,15 +118,26 @@ namespace WebHome.Controllers
                 return Json(new { result = false, message = ModelState.ErrorMessage() });
             }
 
-            ViewResult result = (ViewResult)EditItem(viewModel);
+            // 匿名端點：只能以信件連結中的 ResetID 識別帳號，不可採用請求帶入的 UID，
+            // 否則任何人指定 UID 即可登入他人帳號。
+            int? uid = viewModel.ResetID.HasValue
+                ? models.GetTable<ResetUserPassword>().Where(r => r.ResetID == viewModel.ResetID)
+                    .Select(r => (int?)r.UID).FirstOrDefault()
+                : null;
+            if (!uid.HasValue)
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
+            }
+
+            viewModel.UID = uid;
+            ViewResult result = LoadEditItem(viewModel);
             UserProfile item = result.Model as UserProfile;
             if (item == null)
             {
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
 
-            String msg;
-            if((new LoginHandler(this)).ProcessLogin(item.PID, out msg))
+            if (SignInVerifiedUser(item.PID))
             {
                 viewModel.WaitForCheck = true;
                 return View("EditMySelf", item);
@@ -132,6 +147,14 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
         }
+
+        /// <summary>寫入已通過授權的帳號資料；獨立為 virtual 供單元測試替換（內含原生 SQL）。</summary>
+        protected virtual UserProfile? SaveUserProfile(UserProfileViewModel viewModel, UserProfileWrapper profile)
+            => viewModel.CommitUserProfileViewModel(models!, ModelState, profile);
+
+        /// <summary>登入已由 ResetID 驗證身分的帳號；獨立為 virtual 供單元測試替換。</summary>
+        protected virtual bool SignInVerifiedUser(string pid)
+            => new LoginHandler(this).ProcessLogin(pid, out _);
 
         //[RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         [Authorize]
@@ -150,7 +173,12 @@ namespace WebHome.Controllers
             }
 
             var profile = HttpContext.GetUser();
-            UserProfile item = viewModel.CommitUserProfileViewModel(models, ModelState, profile);
+            if (!profile.CanCommitUserProfile(models!, viewModel))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
+            }
+
+            UserProfile item = SaveUserProfile(viewModel, profile);
 
             if (!ModelState.IsValid)
             {

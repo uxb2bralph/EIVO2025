@@ -11,6 +11,7 @@ using ModelCore.DTOs;
 using ModelCore.Helper;
 using ModelCore.Locale;
 using ModelCore.Notification;
+using ModelCore.Security;
 using TaskCenter.Core.DTOs;
 using TaskCenter.Core.Interfaces;
 using TaskCenter.Core.Services;
@@ -156,6 +157,17 @@ namespace TaskCenter.Core.Controllers
                 ? models!.GetTable<UserProfile>().FirstOrDefault(u => u.UID == uid.Value)
                 : null;
 
+            if (uid.HasValue)
+            {
+                // 指定的帳號不存在時不可退化成新增
+                if (item == null) return CreateNotFoundResponse("帳號資料錯誤!!");
+                if (!CanAccessUser(uid.Value)) return CreateErrorResponse(403, "帳號非所屬會員使用者!!");
+            }
+            else if (!IsAccountManager())
+            {
+                return CreateErrorResponse(403, "無權新增帳號!!");
+            }
+
             // 沿用舊版 UserProfileValueCheck / CommitUserRoleViewModel 的驗證。
             var errors = new List<string>();
 
@@ -190,6 +202,11 @@ namespace TaskCenter.Core.Controllers
 
             if (!dto.RoleId.HasValue)
             {
+                errors.Add("請選擇身份設定!!");
+            }
+            else if (!User.IsSystemAdmin() && !Enum.IsDefined(typeof(Naming.EIVOMemberRoleID), dto.RoleId.Value))
+            {
+                // 沿用舊版 UserRoleValueCheck：非系統管理員不可指派系統管理員等角色
                 errors.Add("請選擇身份設定!!");
             }
 
@@ -336,7 +353,7 @@ namespace TaskCenter.Core.Controllers
 
         /// <summary>
         /// 刪除帳號（遷移自 AccountController.DeleteItem）。
-        /// 沿用舊版以加密 KeyID 傳遞 UID；本頁由系統管理入口進入，故不套用舊版「所屬會員」限制。
+        /// 沿用舊版以加密 KeyID 傳遞 UID；授權規則見 <see cref="CanAccessUser"/>。
         /// </summary>
         /// <param name="keyId">加密後的 UID（來自列表 keyId 欄位）</param>
         [HttpPost("DeleteItem")]
@@ -396,27 +413,26 @@ namespace TaskCenter.Core.Controllers
             return CreateSuccessResponse("Common.Saved");
         }
 
-        /// <summary>登入者是否為系統管理（可存取全部營業人）。</summary>
-        private bool IsAdmin() => OrganizationScope.IsSystemAdmin(User.GetRoleId(), User.GetCategoryId());
+        /// <summary>登入者是否可管理帳號（系統管理員或營業人）。</summary>
+        private bool IsAccountManager()
+            => User.GetRoleId() is (int)Naming.RoleID.ROLE_SYS or (int)Naming.RoleID.ROLE_SELLER;
 
         /// <summary>是否有權存取指定營業人（系統管理一律可；否則須在其角色範圍內）。</summary>
         private bool CanAccessSeller(int companyId)
             => OrganizationScope.CanAccessSeller(models!, User.GetRoleId(), User.GetCategoryId(), User.GetCompanyId(), companyId);
 
         /// <summary>
-        /// 是否有權存取指定使用者（系統管理一律可；否則該使用者所屬營業人須在登入者角色範圍內）。
-        /// 對應舊版 AccountController.DeleteItem 之「所屬會員」限制。
+        /// 是否有權管理指定使用者；規則與 WebHome 共用 <see cref="UserProfileAuthorization"/>。
         /// </summary>
         private bool CanAccessUser(int uid)
         {
-            if (IsAdmin()) return true;
+            if (User.IsSystemAdmin()) return true;
             var categoryId = User.GetCategoryId();
             var companyId = User.GetCompanyId();
             if (categoryId == null || companyId == null) return false;
 
             var allowed = OrganizationScope.AllowedOrganizations(models!, categoryId.Value, companyId.Value);
-            var userCompanyIds = models!.GetTable<UserRole>().Where(r => r.UID == uid).Select(r => r.OrganizationCategory.CompanyID);
-            return allowed.Any(o => userCompanyIds.Contains(o.CompanyID));
+            return UserProfileAuthorization.CanManageUser(models!, User.GetRoleId(), allowed, uid);
         }
 
         /// <summary>

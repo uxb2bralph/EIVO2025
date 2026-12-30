@@ -354,6 +354,11 @@ namespace WebHome.Controllers
 
             if (viewModel.SellerID.HasValue)
             {
+                if (!profile.CanQueryUsersOf(models!, viewModel.SellerID.Value))
+                {
+                    return View("~/Views/Shared/AlertMessage.cshtml", model: "無權查詢此營業人的帳號!!");
+                }
+
                 items = items.FilterByOrganization(models, viewModel.SellerID.Value);
             }
             else if (!profile.IsSystemAdmin())
@@ -412,6 +417,7 @@ namespace WebHome.Controllers
             return View(result.ViewName, items);
         }
 
+        [Authorize]
         public ActionResult DataItem([FromJsonOrForm] int? id)
         {
             var item = models!.GetTable<UserProfile>().Where(d => d.UID == id).FirstOrDefault();
@@ -421,22 +427,38 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "帳號資料錯誤!!");
             }
 
+            // 啟用／停用皆經由此處取得帳號，未授權時不會取得 UserProfile
+            if (!HttpContext.GetUser().CanManageUser(models, item.UID))
+            {
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
+            }
+
             return View("~/Views/Account/Module/DataItem.cshtml", item);
 
         }
 
+        [Authorize]
         public ActionResult SendConfirmation([FromJsonOrForm] int? id)
         {
             var item = models.GetTable<UserProfile>().Where(u => u.UID == id).FirstOrDefault();
             if (item != null)
             {
-                item.NotifyToActivate();
+                if (!HttpContext.GetUser().CanManageUser(models!, item.UID))
+                {
+                    return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
+                }
+
+                SendActivation(item);
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "確認信已送出!!");
             }
 
             return View("~/Views/Shared/AlertMessage.cshtml", model: "帳號資料錯誤!!");
         }
 
+        /// <summary>寄送啟用確認信；獨立為 virtual，避免單元測試實際寄信。</summary>
+        protected virtual void SendActivation(UserProfile item) => item.NotifyToActivate();
+
+        [Authorize]
         public ActionResult Deactivate([FromJsonOrForm] int? id)
         {
             ViewResult result = (ViewResult)DataItem(id);
@@ -450,6 +472,7 @@ namespace WebHome.Controllers
             return result;
         }
 
+        [Authorize]
         public ActionResult Activate([FromJsonOrForm] int? id)
         {
             ViewResult result = (ViewResult)DataItem(id);
@@ -463,6 +486,7 @@ namespace WebHome.Controllers
             return result;
         }
 
+        [Authorize]
         public ActionResult DeleteItem([FromJsonOrForm] int? id)
         {
             var item = models.GetTable<UserProfile>().Where(d => d.UID == id).FirstOrDefault();
@@ -472,13 +496,9 @@ namespace WebHome.Controllers
                 return Json(new { result = false, message = "帳號資料錯誤!!" });
             }
 
-            var profile = HttpContext.GetUser();
-            if (!profile.IsSystemAdmin())
+            if (!HttpContext.GetUser().CanManageUser(models!, item.UID))
             {
-                if (!models.GetTable<UserRole>().Any(r => r.UID == item.UID && r.OrgaCateID == profile.CurrentUserRole.OrgaCateID))
-                {
-                    return Json(new { result = false, message = "帳號非所屬會員使用者!!" });
-                }
+                return Json(new { result = false, message = "帳號非所屬會員使用者!!" });
             }
 
             try
