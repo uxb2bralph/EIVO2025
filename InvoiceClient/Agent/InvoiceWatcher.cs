@@ -318,10 +318,22 @@ namespace InvoiceClient.Agent
 
         }
 
+        public String[]? AllowedExtensions { get; set; }
+
         protected virtual void processFile(String invFile)
         {
             if (!File.Exists(invFile))
                 return;
+
+            if(AllowedExtensions != null && AllowedExtensions.Length > 0)
+            {
+                String ext = Path.GetExtension(invFile);
+                if (!AllowedExtensions.Contains(ext, StringComparer.InvariantCultureIgnoreCase))
+                {
+                    Logger.Warn($"file extension not allowed: {invFile}");
+                    return;
+                }
+            }
 
             String fileName = Path.GetFileName(invFile);
             String fullPath = Path.Combine(_inProgressPath, fileName);
