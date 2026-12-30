@@ -39,6 +39,9 @@ namespace InvoiceClient.Agent
         /// <summary>檔案放入後需等待的秒數；未指定時採用全域設定 WaitingSeconds。</summary>
         public int? WaitingSeconds { get; set; }
 
+        /// <summary>允許處理的副檔名（含「.」，不分大小寫，如 [".csv"]）；未指定時不限制。不允許的檔案留在原處不處理。</summary>
+        public String[]? AllowedExtensions { get; set; }
+
         public ITransferManager TransferManager { get; set; }
 
         public static readonly HttpClient TheHttpClient = new HttpClient(Helper.HttpClientHelper.CreateHandler())
@@ -178,6 +181,28 @@ namespace InvoiceClient.Agent
             }
         }
 
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<String, bool> _ignoredFiles = new();
+
+        /// <summary>
+        /// 須在列出檔案時就排除：doProcess 會重複掃描到沒有檔案為止，
+        /// 若等到 processFile 才略過而檔案仍留在原處，將無限空轉。
+        /// </summary>
+        private bool isAllowedFile(String fullPath)
+        {
+            if (AllowedExtensions == null || AllowedExtensions.Length == 0
+                || AllowedExtensions.Contains(Path.GetExtension(fullPath), StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // 檔案會一直留在資料夾，每個檔案只記錄一次
+            if (_ignoredFiles.TryAdd(fullPath, true))
+            {
+                Logger.Warn($"file extension not allowed: {fullPath}");
+            }
+            return false;
+        }
+
         private void doProcess()
         {
             try
@@ -189,6 +214,7 @@ namespace InvoiceClient.Agent
                 do
                 {
                     files = Directory.GetFiles(/*_watcher.Path*/_requestPath).Where(f => File.GetLastAccessTime(f) <= delayThreshold)
+                        .Where(isAllowedFile)
                         .ToArray();
                     if (files != null && files.Count() > 0)
                     {
@@ -231,6 +257,9 @@ namespace InvoiceClient.Agent
                         foreach (String fullPath in items)
                         {
                             if(File.GetLastAccessTime(fullPath) > delayThreshold)
+                                continue;
+
+                            if (!isAllowedFile(fullPath))
                                 continue;
 
                             hasFile = true;
@@ -318,22 +347,10 @@ namespace InvoiceClient.Agent
 
         }
 
-        public String[]? AllowedExtensions { get; set; }
-
         protected virtual void processFile(String invFile)
         {
             if (!File.Exists(invFile))
                 return;
-
-            if(AllowedExtensions != null && AllowedExtensions.Length > 0)
-            {
-                String ext = Path.GetExtension(invFile);
-                if (!AllowedExtensions.Contains(ext, StringComparer.InvariantCultureIgnoreCase))
-                {
-                    Logger.Warn($"file extension not allowed: {invFile}");
-                    return;
-                }
-            }
 
             String fileName = Path.GetFileName(invFile);
             String fullPath = Path.Combine(_inProgressPath, fileName);
