@@ -10,6 +10,8 @@ using ModelCore.DataEntity;
 using ModelCore.Helper;
 using ModelCore.Locale;
 using ModelCore.DataExchange;
+using ModelCore.Security;
+using WebHome.Helper.Security.Authorization;
 using ModelCore.Helper;
 using CommonLib.Utility;
 using Newtonsoft.Json;
@@ -439,6 +441,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult ImportCsv(BusinessRelationshipViewModel viewModel)
         {
             var userProfile = HttpContext.GetUser();
@@ -446,6 +449,10 @@ namespace WebHome.Controllers
             if (!viewModel.CompanyID.HasValue)
             {
                 ModelState.AddModelError("CompanyID", "請先建立主營業人!!");
+            }
+            else if (!userProfile.CanQueryUsersOf(models!, viewModel.CompanyID.Value))
+            {
+                ModelState.AddModelError("CompanyID", "無權維護此主營業人!!");
             }
             else if (!viewModel.BusinessType.HasValue)
             {
@@ -470,6 +477,7 @@ namespace WebHome.Controllers
             var mgr = new BranchBusinessCounterpartUploadManager();
             mgr.BusinessType = (Naming.InvoiceCenterBusinessType?)viewModel.BusinessType ?? Naming.InvoiceCenterBusinessType.銷項;
             mgr.MasterID = viewModel.CompanyID;
+            mgr.Importer = userProfile;
             viewModel.Encoding=viewModel.Encoding.GetEfficientString();
             mgr.ParseData(userProfile.Entity, fileName, viewModel.Encoding != null ? Encoding.GetEncoding(viewModel.Encoding) : Encoding.Default);
 
@@ -479,6 +487,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult ImportXml(BusinessRelationshipViewModel viewModel)
         {
             var userProfile = HttpContext.GetUser();
@@ -486,6 +495,10 @@ namespace WebHome.Controllers
             if (!viewModel.CompanyID.HasValue)
             {
                 ModelState.AddModelError("CompanyID", "請先建立主營業人!!");
+            }
+            else if (!userProfile.CanQueryUsersOf(models!, viewModel.CompanyID.Value))
+            {
+                ModelState.AddModelError("CompanyID", "無權維護此主營業人!!");
             }
             else if (!viewModel.BusinessType.HasValue)
             {
@@ -515,6 +528,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult ImportBusinessCsv(BusinessRelationshipViewModel viewModel)
         {
             var userProfile = HttpContext.GetUser();
@@ -522,6 +536,10 @@ namespace WebHome.Controllers
             if (!viewModel.CompanyID.HasValue)
             {
                 ModelState.AddModelError("CompanyID", "請先建立主營業人!!");
+            }
+            else if (!userProfile.CanQueryUsersOf(models!, viewModel.CompanyID.Value))
+            {
+                ModelState.AddModelError("CompanyID", "無權維護此主營業人!!");
             }
             else if (!viewModel.BusinessType.HasValue)
             {
@@ -633,6 +651,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult CommitImport()
         {
             var userProfile = HttpContext.GetUser();
@@ -657,6 +676,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult CommitImportXml()
         {
             var userProfile = HttpContext.GetUser();
@@ -681,6 +701,7 @@ namespace WebHome.Controllers
 
         }
 
+        [RoleAuthorize(new[] { Naming.RoleID.ROLE_SYS, Naming.RoleID.ROLE_SELLER })]
         public ActionResult CommitImportBusinessCsv()
         {
             var userProfile = HttpContext.GetUser();

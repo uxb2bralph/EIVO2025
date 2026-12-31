@@ -6,6 +6,7 @@ using System.Web;
 
 
 using ModelCore.DataEntity;
+using ModelCore.DataEntityWrapper;
 using ModelCore.Locale;
 using ModelCore.UploadManagement;
 using CommonLib.Utility;
@@ -27,6 +28,9 @@ namespace WebHome.Helper
         }
 
         public Naming.InvoiceCenterBusinessType BusinessType { get; set; }
+
+        /// <summary>執行匯入的使用者；既有帳號須在其管理範圍內才可變更角色。</summary>
+        public UserProfileWrapper? Importer { get; set; }
 
         private int? _masterID;
         private List<UserProfile> _userList;
@@ -197,7 +201,7 @@ namespace WebHome.Helper
                     orgItem.OrganizationBranch.Add(item.Entity);
                     item.Entity.Company = orgItem;
 
-                    checkUser(column, orgaCate, column[5]);
+                    checkUser(item, orgaCate, column[5]);
 
                 }
                 else
@@ -238,7 +242,7 @@ namespace WebHome.Helper
                     orgItem.OrganizationBranch.Add(item.Entity);
                     item.Entity.Company = orgItem;
 
-                    checkUser(column, orgaCate, column[5]);
+                    checkUser(item, orgaCate, column[5]);
                 }
 
             }
@@ -263,8 +267,16 @@ namespace WebHome.Helper
             return _bResult;
         }
 
-        private UserProfile checkUser(string[] column, OrganizationCategory orgaCate,String pid)
+        private UserProfile? checkUser(ItemUpload<OrganizationBranch> item, OrganizationCategory orgaCate,String pid)
         {
+            String[] column = item.Columns;
+
+            // 店號空白的資料列已標示錯誤，不建立使用者（空白密碼也無法雜湊）
+            if (string.IsNullOrEmpty(pid))
+            {
+                return null;
+            }
+
             var userProfile = this.GetTable<UserProfile>().Where(u => u.PID == pid).FirstOrDefault();
             if (userProfile == null)
             {
@@ -291,6 +303,12 @@ namespace WebHome.Helper
                 _userList.Add(userProfile);
 
             }
+            else if (!canReassign(userProfile.UID))
+            {
+                item.Status = String.Join("、", item.Status, "店號與其他使用者的帳號相同");
+                _bResult = false;
+                return null;
+            }
             else
             {
                 this.DeleteAllOnSubmit<UserRole>(r => r.UID == userProfile.UID);
@@ -304,6 +322,31 @@ namespace WebHome.Helper
             });
 
             return userProfile;
+        }
+
+        /// <summary>
+        /// 可否將既有帳號改派至匯入的分店：匯入者有權管理的帳號，
+        /// 或只屬於本主營業人專屬相對營業人的分店帳號（分店變更統編時）。
+        /// </summary>
+        private bool canReassign(int uid)
+        {
+            if (Importer.CanManageUser(this, uid))
+            {
+                return true;
+            }
+
+            var roles = this.GetTable<UserRole>().Where(r => r.UID == uid)
+                .Select(r => new { r.RoleID, r.OrganizationCategory.CompanyID }).ToList();
+            if (roles.Count == 0 || roles.Any(r => r.RoleID != (int)Naming.RoleID.分店相對營業人))
+            {
+                return false;
+            }
+
+            var companies = roles.Select(r => r.CompanyID).Distinct().ToList();
+            var masters = this.GetTable<BusinessRelationship>().Where(b => companies.Contains(b.RelativeID))
+                .Select(b => new { b.RelativeID, b.MasterID }).ToList();
+            return companies.All(c => masters.Any(m => m.RelativeID == c))
+                && masters.All(m => m.MasterID == _masterID);
         }
     }
 }
