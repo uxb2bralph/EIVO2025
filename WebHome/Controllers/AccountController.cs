@@ -625,6 +625,11 @@ namespace WebHome.Controllers
             }
 
             item!.UpdatePassword(viewModel);
+            // 一併作廢尚未使用的重設密碼連結
+            if (item.ResetUserPassword != null)
+            {
+                models!.GetTable<ResetUserPassword>().Remove(item.ResetUserPassword);
+            }
             models!.SubmitChanges();
             return new JavaScriptResult($"alert('密碼變更完成!!'); window.location.href = '{VirtualPathUtility.ToAbsolute("~/Home/MainPage")}';");
         }

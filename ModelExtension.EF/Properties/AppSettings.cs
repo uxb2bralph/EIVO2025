@@ -92,6 +92,8 @@ namespace ModelExtension.Properties
         public int AccountMailLimitPerAccount { get; set; } = 3;
         /// <summary>同一來源 IP 匿名要求帳號信件的上限。</summary>
         public int AccountMailLimitPerIP { get; set; } = 10;
+        /// <summary>帳號啟用與重設密碼連結的有效時數。</summary>
+        public int ResetLinkValidHours { get; set; } = 24;
         public string EV8D_ID { get; set; } = "";
         public string EV8D_PASSWORD { get; set; } = "";
         public String EV8D_SMS { get; set; } = "http://api.every8d.com/API21/SOAP/SMS.asmx";

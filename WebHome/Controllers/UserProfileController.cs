@@ -120,16 +120,15 @@ namespace WebHome.Controllers
 
             // 匿名端點：只能以信件連結中的 ResetID 識別帳號，不可採用請求帶入的 UID，
             // 否則任何人指定 UID 即可登入他人帳號。
-            int? uid = viewModel.ResetID.HasValue
-                ? models.GetTable<ResetUserPassword>().Where(r => r.ResetID == viewModel.ResetID)
-                    .Select(r => (int?)r.UID).FirstOrDefault()
+            var reset = viewModel.ResetID.HasValue
+                ? models.GetTable<ResetUserPassword>().Where(r => r.ResetID == viewModel.ResetID).FirstOrDefault()
                 : null;
-            if (!uid.HasValue)
+            if (reset == null || ModelCore.Security.ResetLink.IsExpired(reset.ResetID) || !ConsumeResetLink(reset))
             {
-                return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
+                return View("~/Views/Shared/AlertMessage.cshtml", model: "連結已失效或逾期，請重新申請!!");
             }
 
-            viewModel.UID = uid;
+            viewModel.UID = reset.UID;
             ViewResult result = LoadEditItem(viewModel);
             UserProfile item = result.Model as UserProfile;
             if (item == null)
@@ -145,6 +144,21 @@ namespace WebHome.Controllers
             else
             {
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
+            }
+        }
+
+        /// <summary>作廢連結，僅能使用一次；同時開啟同一連結時只有一個請求會成功。</summary>
+        private bool ConsumeResetLink(ResetUserPassword reset)
+        {
+            try
+            {
+                models!.GetTable<ResetUserPassword>().Remove(reset);
+                models.SubmitChanges();
+                return true;
+            }
+            catch (Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+            {
+                return false;
             }
         }
 

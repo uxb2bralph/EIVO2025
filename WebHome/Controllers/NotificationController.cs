@@ -182,7 +182,7 @@ namespace WebHome.Controllers
             {
                 item.ResetUserPassword = new ResetUserPassword { };
             }
-            item.ResetUserPassword.ResetID = Guid.NewGuid();
+            item.ResetUserPassword.ResetID = ResetLink.Create();
 
             if (viewModel.ResetPass == true)
             {
