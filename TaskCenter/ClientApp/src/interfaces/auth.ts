@@ -9,6 +9,8 @@ export interface LoginRequest {
   id: string
   password: string
   rememberMe?: boolean
+  /** 兩步驟驗證碼 */
+  codeDigit?: string
 }
 
 /**

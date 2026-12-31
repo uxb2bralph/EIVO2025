@@ -89,12 +89,12 @@ export function useAuthStore() {
 
   /**
    * 登入。成功時儲存 token 與使用者資料。
-   * @returns {Promise<{success: boolean, message: string, redirectUrl?: string}>}
+   * @returns {Promise<{success: boolean, message: string, redirectUrl?: string, requireTwoFactor?: boolean}>}
    */
-  async function login(id, password, rememberMe = false) {
+  async function login(id, password, rememberMe = false, codeDigit = undefined) {
     state.loading = true
     try {
-      const res = await apiLogin({ id, password, rememberMe })
+      const res = await apiLogin({ id, password, rememberMe, codeDigit })
       if (res.success && res.data) {
         setTokens(res.data.accessToken, res.data.refreshToken, res.data.expiresAt)
         setUser(res.data.user)
@@ -108,6 +108,7 @@ export function useAuthStore() {
       return {
         success: false,
         message: res.message || '登入失敗，請確認帳號密碼',
+        requireTwoFactor: res.errors?.includes('TwoFactorRequired') ?? false,
       }
     } finally {
       state.loading = false

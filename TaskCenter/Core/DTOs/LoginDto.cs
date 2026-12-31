@@ -9,6 +9,8 @@ namespace TaskCenter.Core.DTOs
         public string? Id { get; set; } = string.Empty;
         public string? Password { get; set; } = string.Empty;
         public bool? RememberMe { get; set; }
+        /// <summary>兩步驟驗證碼。</summary>
+        public string? CodeDigit { get; set; }
     }
 
     public class LoginResultDto

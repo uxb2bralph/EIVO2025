@@ -27,18 +27,31 @@ namespace WebHome.Helper
 
         public string? RedirectToAsLoginSuccessfully { get; set; }
 
-        public bool ProcessLogin(string pid, string password, out string msg, out UserProfileWrapper? member)
+        /// <summary>帳號密碼正確，但仍需有效的兩步驟驗證碼。</summary>
+        public bool TwoFactorRequired { get; private set; }
+
+        public bool ProcessLogin(string pid, string password, out string msg, out UserProfileWrapper? member, string? codeDigit = null)
         {
+            string? twoFactorKey = null;
             if (!LoginThrottle.TryVerify(LoginThrottle.PasswordScope, pid, controller.HttpContext.Connection.RemoteIpAddress,
-                () =>
-                {
-                    using UserProfileManager models = new UserProfileManager();
-                    return UserProfileFactory.CreateInstance(models, pid, password);
-                }, out member))
+                () => VerifyPassword(pid, password, out twoFactorKey), out member))
             {
                 msg = LoginThrottle.BlockedMessage;
                 AuditTrail.LogSecurityEvent(controller.HttpContext, AuditCategory.LoginFailed, null, pid, "帳號密碼", msg);
                 return false;
+            }
+
+            if (member != null && WebHome.Properties.AppSettings.Default.UseGoogleAuthenticator)
+            {
+                var error = TwoFactorLogin.Verify(member.Entity.PID, twoFactorKey, codeDigit, controller.HttpContext.Connection.RemoteIpAddress);
+                if (error != null)
+                {
+                    TwoFactorRequired = true;
+                    member = null;
+                    msg = error;
+                    AuditTrail.LogSecurityEvent(controller.HttpContext, AuditCategory.LoginFailed, null, pid, "帳號密碼(兩步驟驗證)", msg);
+                    return false;
+                }
             }
 
             bool auth = processLoginUsingRole(out msg, member, pid, "帳號密碼");
@@ -51,6 +64,16 @@ namespace WebHome.Helper
             //   }
             //}
             return auth;
+        }
+
+        /// <summary>驗證帳號密碼並取回兩步驟驗證金鑰；獨立為 virtual 供單元測試替換。</summary>
+        protected virtual UserProfileWrapper? VerifyPassword(string pid, string password, out string? twoFactorKey)
+        {
+            using UserProfileManager models = new UserProfileManager();
+            var profile = UserProfileFactory.CreateInstance(models, pid, password);
+            // 金鑰為延遲載入，須在 models 釋放前取回
+            twoFactorKey = profile?.Entity.UserProfileExtension?.TwoFactorKey;
+            return profile;
         }
 
         public bool ProcessLogin(string pid, out String msg)

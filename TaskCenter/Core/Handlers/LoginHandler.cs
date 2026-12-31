@@ -23,6 +23,9 @@ namespace TaskCenter.Core.Handlers
     /// <summary>登入失敗次數已達上限，未進行驗證。</summary>
     public sealed class LoginThrottledException() : Exception(LoginThrottle.BlockedMessage);
 
+    /// <summary>帳號密碼正確，但兩步驟驗證碼未提供或未通過。</summary>
+    public sealed class TwoFactorRequiredException(string message) : Exception(message);
+
     public class LoginHandler
     {
         private readonly IUnitOfWork _unitOfWork;
@@ -58,6 +61,17 @@ namespace TaskCenter.Core.Handlers
                     return null;
                 }
 
+                if (AppSettings.Default.UseGoogleAuthenticator)
+                {
+                    var error = TwoFactorLogin.Verify(user.Entity.PID, user.Entity.UserProfileExtension?.TwoFactorKey,
+                        loginDto.CodeDigit, context.Connection.RemoteIpAddress);
+                    if (error != null)
+                    {
+                        _logger.LogWarning("Two-factor verification not passed - Id: {Id}, IP: {ClientIP}", loginDto.Id, context.Connection.RemoteIpAddress);
+                        throw new TwoFactorRequiredException(error);
+                    }
+                }
+
                 var currentUrl = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
 
                 // TODO: Create AutoMapper instance and map UserProfile to UserProfileDto
@@ -65,7 +79,7 @@ namespace TaskCenter.Core.Handlers
 
                 return await SignIn(context, user.Entity);
             }
-            catch (Exception ex) when (ex is not LoginThrottledException)
+            catch (Exception ex) when (ex is not (LoginThrottledException or TwoFactorRequiredException))
             {
                 _logger.LogError(ex, "Error during authentication for user: {Id}", loginDto.Id);
                 throw;

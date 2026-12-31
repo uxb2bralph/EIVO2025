@@ -17,8 +17,9 @@ namespace WebHome.Controllers
 
         /// <summary>
         /// POST /api/auth/login
-        /// Accepts { id, password, rememberMe } and authenticates the user via cookie.
+        /// Accepts { id, password, rememberMe, codeDigit } and authenticates the user via cookie.
         /// Returns { success, pid, userName, roleId, roleName, redirectUrl } or { success:false, message }.
+        /// 啟用兩步驟驗證時須帶 codeDigit，未通過回傳 requireTwoFactor:true。
         /// </summary>
         [HttpPost("login")]
         [AllowAnonymous]
@@ -31,8 +32,13 @@ namespace WebHome.Controllers
 
             LoginHandler login = new LoginHandler(this);
             string msg;
-            if (!login.ProcessLogin(request.Id, request.Password, out msg, out UserProfileWrapper? member))
+            if (!login.ProcessLogin(request.Id, request.Password, out msg, out UserProfileWrapper? member, request.CodeDigit))
             {
+                if (login.TwoFactorRequired)
+                {
+                    return Ok(new { success = false, message = msg, requireTwoFactor = true });
+                }
+
                 return Ok(new { success = false, message = msg ?? "登入失敗，請確認帳密" });
             }
 
@@ -109,5 +115,7 @@ namespace WebHome.Controllers
         public string? Id { get; set; }
         public string? Password { get; set; }
         public bool RememberMe { get; set; }
+        /// <summary>兩步驟驗證碼。</summary>
+        public string? CodeDigit { get; set; }
     }
 }

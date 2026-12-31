@@ -12,6 +12,7 @@ using TaskCenter.Core.Controllers;
 using TaskCenter.Core.DTOs;
 using TaskCenter.Core.Handlers;
 using TaskCenter.Core.Interfaces;
+using TaskCenter.Properties;
 using WebHome.Test.Infrastructure;
 
 namespace TaskCenter.Test.Controllers
@@ -66,6 +67,54 @@ namespace TaskCenter.Test.Controllers
             Assert.Null(await handler.AuthenticateAsync(login, context));
             Assert.Null(await handler.AuthenticateAsync(user.PID, context));
             Assert.Null(await handler.RefreshTokenAsync(active.RefreshToken!, context));
+        }
+
+        [Fact]
+        public async Task Login_RequiresTwoFactorCode_WhenEnabled()
+        {
+            using var db = new TestApplicationDbContext($"Auth_{Guid.NewGuid():N}");
+            db.UserProfile.Add(new UserProfile
+            {
+                UID = 1,
+                PID = "two-factor-test",
+                Password2 = PasswordSecurity.Hash("Passw0rd"),
+                UserProfileExtension = new UserProfileExtension { TwoFactorKey = "key" },
+            });
+            db.SaveChanges();
+
+            var services = new ServiceCollection().AddLogging().AddSingleton<ApplicationDbContext>(db);
+            services.AddAuthentication().AddCookie();
+            var provider = services.BuildServiceProvider();
+            var controller = new AuthController(new ElementaryService(db), provider, NullLoggerFactory.Instance)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { RequestServices = provider } },
+            };
+            controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.2");
+
+            var original = AppSettings.Default.UseGoogleAuthenticator;
+            try
+            {
+                AppSettings.Default.UseGoogleAuthenticator = true;
+                foreach (var (code, message) in new[] { ((string?)null, TwoFactorLogin.CodeRequiredMessage), ("wrong", TwoFactorLogin.InvalidCodeMessage) })
+                {
+                    var rejected = await Login(code);
+                    Assert.Equal(400, rejected.StatusCode);
+                    var body = Assert.IsType<BaseResponseDto>(rejected.Value);
+                    Assert.Equal(message, body.Message);
+                    Assert.Equal(["TwoFactorRequired"], body.Errors);
+                    Assert.False(controller.Response.Headers.ContainsKey("Set-Cookie"));
+                }
+
+                var pin = new Google.Authenticator.TwoFactorAuthenticator().GetCurrentPIN(System.Text.Encoding.Default.GetBytes("key"));
+                Assert.Equal(200, (await Login(pin)).StatusCode);
+            }
+            finally
+            {
+                AppSettings.Default.UseGoogleAuthenticator = original;
+            }
+
+            async Task<ObjectResult> Login(string? code) => Assert.IsAssignableFrom<ObjectResult>(
+                await controller.Login(new LoginDto { Id = "two-factor-test", Password = "Passw0rd", CodeDigit = code }));
         }
 
         private sealed class ElementaryService(ApplicationDbContext db) : IElementaryService, IUnitOfWork

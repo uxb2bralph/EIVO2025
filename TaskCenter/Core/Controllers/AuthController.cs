@@ -59,6 +59,11 @@ namespace TaskCenter.Core.Controllers
             {
                 return CreateErrorResponse(429, ex.Message);
             }
+            catch (TwoFactorRequiredException ex)
+            {
+                // 不用 401：前端收到 401 會嘗試刷新 token
+                return CreateBadRequestResponse(ex.Message, ["TwoFactorRequired"]);
+            }
             catch (Exception ex)
             {
                 Logger.LogError(ex, "Error during login for user: {Username}", loginDto.Id);

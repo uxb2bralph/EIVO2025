@@ -18,6 +18,9 @@ const returnUrl = computed(() => {
 const id = ref('')
 const password = ref('')
 const rememberMe = ref(false)
+// 後端要求兩步驟驗證時才顯示驗證碼欄位
+const requireTwoFactor = ref(false)
+const codeDigit = ref('')
 const state = ref<State>('idle')
 const errorMsg = ref('')
 
@@ -48,7 +51,7 @@ const onSubmit = async () => {
   }
   try {
     state.value = 'submitting'
-    const data = await auth.login(id.value.trim(), password.value, rememberMe.value)
+    const data = await auth.login(id.value.trim(), password.value, rememberMe.value, codeDigit.value.trim() || undefined)
     if (data?.success) {
       state.value = 'success'
       // Navigate within the SPA instead of a full page reload.
@@ -57,6 +60,10 @@ const onSubmit = async () => {
       router.push(target)
     } else {
       state.value = 'error'
+      if (data?.requireTwoFactor) {
+        requireTwoFactor.value = true
+        codeDigit.value = ''
+      }
       errorMsg.value = data?.message || '登入失敗，請確認帳密'
     }
   } catch (err: any) {
@@ -104,6 +111,20 @@ const onSubmit = async () => {
                 <div class="invalid-feedback" v-if="passwordError">
                   {{ passwordError }}
                 </div>
+              </div>
+
+              <!-- Two-factor code -->
+              <div class="mb-3" v-if="requireTwoFactor">
+                <label for="loginCodeDigit" class="form-label">兩步驟驗證碼</label>
+                <input
+                  id="loginCodeDigit"
+                  type="text"
+                  class="form-control"
+                  v-model="codeDigit"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  placeholder="請輸入 Google Authenticator 驗證碼"
+                />
               </div>
 
               <!-- Remember me + Forgot password -->

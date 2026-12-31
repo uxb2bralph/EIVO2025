@@ -29,7 +29,6 @@ using ModelCore.Schema.TXN;
 
 using CommonLib.Utility;
 using CommonLib.Security.UseCrypto;
-using Google.Authenticator;
 using Microsoft.AspNetCore.Authorization;
 using ModelCore.Security.MembershipManagement;
 using CommonLib.Core.AspNetMvc;
@@ -137,21 +136,11 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }
 
-            viewModel.CodeDigit = viewModel.CodeDigit.GetEfficientString()?.Replace(" ", "");
-            TwoFactorAuthenticator TwoFacAuth = new TwoFactorAuthenticator();
-            if (!LoginThrottle.TryVerify(LoginThrottle.PinScope, item.PID, HttpContext.Connection.RemoteIpAddress,
-                () => TwoFacAuth.ValidateTwoFactorPIN(Encoding.Default.GetBytes(item.UserProfileExtension.TwoFactorKey), viewModel.CodeDigit) ? item : null,
-                out var verified))
+            var error = TwoFactorLogin.Verify(item.PID, item.UserProfileExtension?.TwoFactorKey, viewModel.CodeDigit, HttpContext.Connection.RemoteIpAddress);
+            if (error != null)
             {
-                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", LoginThrottle.BlockedMessage);
-                ModelState.AddModelError("CodeDigit", LoginThrottle.BlockedMessage);
-                return View("~/Views/Shared/ReportInputError.cshtml");
-            }
-
-            if (verified == null)
-            {
-                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", "驗證碼錯誤");
-                ModelState.AddModelError("CodeDigit", "login failed !!");
+                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, item.PID, "兩步驟驗證", error);
+                ModelState.AddModelError("CodeDigit", error);
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }
 
