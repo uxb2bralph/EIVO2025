@@ -19,11 +19,15 @@ namespace ModelCore.Security
 
         private static readonly AttemptLimiter Limiter = new(TimeProvider.System);
 
+        /// <summary>等候同帳號或同來源進行中驗證的時間上限。</summary>
+        private static readonly TimeSpan PendingTimeout = TimeSpan.FromSeconds(10);
+
         private static TimeSpan Window => TimeSpan.FromMinutes(AppSettings.Default.LoginFailureWindowInMinutes);
 
         /// <summary>
         /// 未達失敗上限時執行 <paramref name="verify"/>；回傳 null 視為驗證失敗並計次。
-        /// 先計次再驗證，同時送出大量請求也無法超過上限；已達上限時不執行驗證，避免耗用 CPU。
+        /// 進行中的驗證不算失敗，但會占用剩餘額度，額度用完時等候其結果，故同時送出大量請求也無法超過上限；
+        /// 已達上限時不執行驗證，避免耗用 CPU。
         /// </summary>
         /// <returns>false 表示已達上限而未驗證。帳號是否存在不影響結果。</returns>
         public static bool TryVerify<T>(string scope, string? account, IPAddress? clientIP, Func<T?> verify, out T? result)
@@ -33,13 +37,15 @@ namespace ModelCore.Security
             string accountKey = $"{scope}|a|{NormalizeAccount(account)}";
             string ip = ClientKey(clientIP);
             string accountIPKey = $"{accountKey}|{ip}";
-            string ipKey = $"{scope}|i|{ip}";
-
-            result = null;
-            if (!Limiter.TryAcquire(Window,
+            (string, int)[] rules =
+            [
                 (accountIPKey, settings.LoginFailureLimitPerAccountAndIP),
                 (accountKey, settings.LoginFailureLimitPerAccount),
-                (ipKey, settings.LoginFailureLimitPerIP)))
+                ($"{scope}|i|{ip}", settings.LoginFailureLimitPerIP),
+            ];
+
+            result = null;
+            if (!Limiter.TryBegin(PendingTimeout, rules))
             {
                 return false;
             }
@@ -52,21 +58,9 @@ namespace ModelCore.Security
             }
             finally
             {
-                // 成功或系統錯誤都不算失敗；帳號與 IP 的總數只退回本次，
-                // 避免攻擊者以自己的帳號登入來清除計數
-                if (!failed)
-                {
-                    Limiter.Release(accountKey);
-                    Limiter.Release(ipKey);
-                    if (result != null)
-                    {
-                        Limiter.Reset(accountIPKey);
-                    }
-                    else
-                    {
-                        Limiter.Release(accountIPKey);
-                    }
-                }
+                // 成功或系統錯誤都不算失敗；成功時只清除同帳號同 IP 的次數，
+                // 保留帳號與 IP 的總數，避免攻擊者以自己的帳號登入來清除計數
+                Limiter.Complete(Window, failed, result != null ? accountIPKey : null, rules);
             }
             return true;
         }

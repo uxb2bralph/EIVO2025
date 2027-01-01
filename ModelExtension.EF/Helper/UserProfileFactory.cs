@@ -55,6 +55,11 @@ namespace ModelCore.Security.MembershipManagement
 
             if (!profile.Entity.VerifyPassword(password, out bool needsUpgrade))
             {
+                // 舊格式幾乎不耗時，補上等量運算，避免由回應時間推測帳號是否存在
+                if (!PasswordSecurity.IsSalted(profile.Entity.Password2))
+                {
+                    PasswordSecurity.VerifyDummy(password);
+                }
                 return null;
             }
 

@@ -115,7 +115,13 @@ namespace WebHome
                         }
                     }
                 }
-                // 未設定 KnownProxies 時信任任何來源轉送的 X-Forwarded-For（ForwardLimit 預設 1，只取最後一個代理加上的位址）
+
+                // 未設定時只信任本機的代理，否則用戶端可自訂來源 IP 繞過登入限流
+                if (options.KnownProxies.Count == 0)
+                {
+                    options.KnownProxies.Add(System.Net.IPAddress.Loopback);
+                    options.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
+                }
             });
 
             services.AddMvc(config =>
@@ -162,6 +168,8 @@ namespace WebHome
                 //↓資安建議false，白箱弱掃軟體會要求cookie不能延展效期，這時設false變成絕對逾期時間
                 //↓如果你的客戶反應明明一直在使用系統卻容易被自動登出的話，你再設為true(然後弱掃policy請客戶略過此項檢查) 
                 option.SlidingExpiration = true;
+                // 密碼變更或帳號停用後，先前簽發的登入 Cookie 立即失效
+                option.Events.OnValidatePrincipal = LoginExtension.ValidatePrincipalAsync;
             });
 
             services.AddControllersWithViews(options => {

@@ -31,7 +31,11 @@ namespace WebHome.Test.Helper
             Assert.False(manager.IsValid);
             Assert.Equal(["第1筆:店號錯誤", "第2筆:店號錯誤", null], manager.ItemList.Select(i => i.Status));
             Assert.Equal(Naming.UploadStatusDefinition.等待匯入, manager.ItemList[2].UploadStatus);
-            Assert.Equal("S001", Assert.Single(db.UserProfile.Local).PID);
+            var user = Assert.Single(db.UserProfile.Local);
+            Assert.Equal("S001", user.PID);
+            // 密碼只能由啟用信設定
+            Assert.Null(user.Password2);
+            Assert.Null(user.Password);
         }
 
         /// <summary>店號與既有帳號相同時，只能改派匯入者有權管理或自己專屬的分店帳號。</summary>

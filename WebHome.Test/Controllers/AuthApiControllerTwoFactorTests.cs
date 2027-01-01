@@ -54,6 +54,30 @@ namespace WebHome.Test.Controllers
             }
         }
 
+        /// <summary>登入後只能導向站內路徑。</summary>
+        [Theory]
+        [InlineData("/Home/Index?x=1", "/Home/Index?x=1")]
+        [InlineData("https://evil.example/login", "~/Home/MainPage")]
+        [InlineData("//evil.example", "~/Home/MainPage")]
+        public void PasswordLogin_RedirectsToLocalUrlOnly(string returnUrl, string expected)
+        {
+            AppSettings.Default.UseGoogleAuthenticator = false;
+            using var controller = new AuthApiController(new ServiceCollection().BuildServiceProvider());
+            controller.UseTestHttpContext();
+            controller.HttpContext.RequestServices = new ServiceCollection().AddMemoryCache()
+                .AddSingleton<IAuthenticationService>(new RecordingAuthentication()).BuildServiceProvider();
+            controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Parse("192.0.2.78");
+            controller.Request.QueryString = QueryString.Create("ReturnUrl", returnUrl);
+            controller.Url = new Microsoft.AspNetCore.Mvc.Routing.UrlHelper(new ActionContext(
+                controller.HttpContext, new Microsoft.AspNetCore.Routing.RouteData(), new Microsoft.AspNetCore.Mvc.Abstractions.ActionDescriptor()));
+            var handler = new TestLoginHandler(controller, null);
+
+            handler.ProcessLogin(handler.PID, "x", out var msg, out _);
+
+            // 測試帳號沒有角色，非站內路徑時落入後續的角色檢查
+            Assert.Equal(expected.StartsWith('~') ? "User role has not been approved!!" : expected, msg);
+        }
+
         private sealed class TestLoginHandler(ControllerBase controller, string? key) : LoginHandler(controller)
         {
             public string PID { get; } = $"2fa-{Guid.NewGuid():N}";

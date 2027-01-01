@@ -149,9 +149,9 @@ namespace WebHome.Helper
 
             if (bAuth)
             {
-                string url = controller.Request.Query["ReturnUrl"];
+                string? url = controller.Request.Query["ReturnUrl"];
 
-                if (url != null && url.Length > 0 && !url.EndsWith("default.aspx"))
+                if (!String.IsNullOrEmpty(url) && !url.EndsWith("default.aspx") && controller.Url.IsLocalUrl(url))
                 {
                     //System.Web.Security.FormsAuthentication.RedirectFromLoginPage(up.PID, false);
                     msg = url;

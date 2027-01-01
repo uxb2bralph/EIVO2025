@@ -55,6 +55,7 @@ namespace TaskCenter.Core.Controllers
                 return CreateBadRequestResponse("Common.InvalidParameter");
             }
             queryDto.CompanyId = companyId;
+            if (!IsAccountManager()) return CreateErrorResponse(403, "無權查詢帳號!!");
             if (!CanAccessSeller(companyId)) return CreateErrorResponse(403, "無權存取此營業人資料!!");
 
             try

@@ -192,6 +192,7 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "無權維護此帳號!!");
             }
 
+            var (signedInUid, signedInPid) = (profile.Entity.UID, profile.Entity.PID);
             UserProfile item = SaveUserProfile(viewModel, profile);
 
             if (!ModelState.IsValid)
@@ -209,7 +210,14 @@ namespace WebHome.Controllers
             {
                 return View("~/Views/Shared/AlertMessage.cshtml", model: "資料錯誤!!");
             }
-            else if (viewModel.WaitForCheck == true)
+
+            // 變更自己的密碼或帳號後，舊的登入憑證已失效，重新簽發
+            if (item.UID == signedInUid && (!String.IsNullOrEmpty(viewModel.Password) || item.PID != signedInPid))
+            {
+                SignInVerifiedUser(item.PID);
+            }
+
+            if (viewModel.WaitForCheck == true)
             {
                 return View("~/Views/UserProfile/AccountChecked.cshtml");
             }

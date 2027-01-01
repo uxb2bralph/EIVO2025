@@ -45,6 +45,15 @@ namespace WebHome.Controllers
 
         }
 
+        /// <summary>已通過密碼、等待兩步驟驗證碼的帳號；存於 Session，格式為「UID|到期時間」。</summary>
+        private const string PendingTwoFactorKey = "PendingTwoFactor";
+
+        private int? PendingTwoFactorUID
+            => HttpContext.Session.GetString(PendingTwoFactorKey)?.Split('|') is [var uid, var expires]
+                && long.Parse(expires) >= DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                ? int.Parse(uid)
+                : null;
+
         // GET: Account
         [HttpPost]
         [AllowAnonymous]
@@ -77,6 +86,8 @@ namespace WebHome.Controllers
                 }
 
                 var item = profile.LoadInstance(models!).PrepareTwoFactorKey(models!);
+                HttpContext.Session.SetString(PendingTwoFactorKey,
+                    $"{item.UID}|{DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds()}");
 
                 return View("~/Views/Account/TwoFactorLogin.cshtml", item);
 
@@ -96,7 +107,8 @@ namespace WebHome.Controllers
             }
 
             viewModel.ReturnUrl = viewModel.ReturnUrl.GetEfficientString();
-            return Redirect(viewModel.ReturnUrl ?? msg ?? "~/Account/CbsLogin");
+            // 只接受站內路徑，避免登入後被導向外部網站
+            return Redirect((Url.IsLocalUrl(viewModel.ReturnUrl) ? viewModel.ReturnUrl : msg) ?? "~/Account/CbsLogin");
 
         }
 
@@ -123,16 +135,13 @@ namespace WebHome.Controllers
             }
 
             ViewBag.ViewModel = viewModel;
-            if (viewModel.KeyID != null)
-            {
-                viewModel.UID = viewModel.DecryptKeyValue();
-            }
-
-            var item = models.GetTable<UserProfile>().Where(u => u.UID == viewModel.UID).FirstOrDefault();
+            // 只接受本次 Session 已通過密碼的帳號，不採用請求帶入的 UID / KeyID
+            var uid = PendingTwoFactorUID;
+            var item = uid == null ? null : models.GetTable<UserProfile>().Where(u => u.UID == uid).FirstOrDefault();
             if (item == null)
             {
-                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, null, "兩步驟驗證", $"查無使用者 UID={viewModel.UID}");
-                ModelState.AddModelError("CodeDigit", "login failed !!");
+                AuditTrail.LogSecurityEvent(HttpContext, AuditCategory.LoginFailed, null, null, "兩步驟驗證", "尚未通過密碼驗證或已逾時");
+                ModelState.AddModelError("CodeDigit", "驗證逾時，請重新輸入帳號密碼!!");
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }
 
@@ -144,6 +153,7 @@ namespace WebHome.Controllers
                 return View("~/Views/Shared/ReportInputError.cshtml");
             }
 
+            HttpContext.Session.Remove(PendingTwoFactorKey);
             LoginHandler login = new LoginHandler(this);
             String msg;
             if (!login.ProcessLogin(item.PID, out msg))
@@ -221,24 +231,18 @@ namespace WebHome.Controllers
             }
 
             var item = models.GetTable<UserProfile>().Where(u => u.PID == viewModel.PID).FirstOrDefault();
-            if (item == null)
+            if (item != null && LoginThrottle.TryAcquireMail("reset", item.UID))
             {
-                ModelState.AddModelError("PID", "帳號錯誤!!");
-            }
-            else if (!LoginThrottle.TryAcquireMail("reset", item.UID))
-            {
-                ModelState.AddModelError("PID", LoginThrottle.MailBlockedMessage);
+                SendResetPassword(item);
             }
 
-            if (!ModelState.IsValid)
-            {
-                return View("ForgetPassword");
-            }
-
-            SendResetPassword(item!);
-            return View("ForgetPassword", model: "重設密碼信件已送出至您的信箱!!");
+            // 帳號不存在、已達寄送上限與已寄出都回覆相同訊息，避免試探帳號是否存在
+            return View("ForgetPassword", model: "若帳號存在，重設密碼信件將寄至登記的信箱!!");
 
         }
+
+        /// <summary>為已驗證身分的帳號簽發登入憑證；獨立為 virtual 供單元測試替換。</summary>
+        protected virtual bool SignInVerifiedUser(string pid) => new LoginHandler(this).ProcessLogin(pid, out _);
 
         /// <summary>寄送重設密碼信；獨立為 virtual，避免單元測試實際寄信。</summary>
         protected virtual void SendResetPassword(UserProfile item) => item.NotifyToResetPassword();
@@ -631,6 +635,8 @@ namespace WebHome.Controllers
                 models!.GetTable<ResetUserPassword>().Remove(item.ResetUserPassword);
             }
             models!.SubmitChanges();
+            // 舊的登入憑證已隨密碼變更失效，為目前的使用者重新簽發
+            SignInVerifiedUser(item.PID);
             return new JavaScriptResult($"alert('密碼變更完成!!'); window.location.href = '{VirtualPathUtility.ToAbsolute("~/Home/MainPage")}';");
         }
 

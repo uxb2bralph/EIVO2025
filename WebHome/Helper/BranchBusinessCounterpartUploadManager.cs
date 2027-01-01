@@ -286,7 +286,7 @@ namespace WebHome.Helper
                     Phone = column[4],
                     EMail = column[2],
                     Address = column[3],
-                    Password2 = PasswordSecurity.Hash(pid),
+                    // 不設定密碼，只能由啟用信設定
                     UserProfileExtension = new UserProfileExtension
                     {
                         IDNo = column[1]

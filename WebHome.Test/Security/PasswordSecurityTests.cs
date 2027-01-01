@@ -119,6 +119,18 @@ namespace WebHome.Test.Security
             Assert.Equal(0, manager.ReplaceCount);
         }
 
+        /// <summary>舊格式密碼錯誤時也須執行等量的雜湊運算（僅 MD5 時不到 1 毫秒）。</summary>
+        [Fact]
+        public void WrongPassword_OnLegacyFormat_TakesComparableTime()
+        {
+            var manager = CreateManager(null, Convert.ToBase64String(System.Security.Cryptography.MD5.HashData("other"u8.ToArray())));
+            UserProfileFactory.CreateInstance(manager, "user", "wrong");
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Null(UserProfileFactory.CreateInstance(manager, "user", "wrong"));
+            Assert.True(watch.ElapsedMilliseconds > 15, $"{watch.ElapsedMilliseconds} ms");
+        }
+
         /// <summary>GetUserProfileByPID 也用於記住我 Cookie 與已登入使用者的載入。</summary>
         [Theory]
         [InlineData(null, true)]

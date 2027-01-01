@@ -1,5 +1,6 @@
 using System.Net;
 using CommonLib.Core.DataWork;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.DependencyInjection;
 using ModelCore.DataEntity;
@@ -110,6 +111,45 @@ namespace WebHome.Test.Controllers
             Assert.Equal(3, controller.ResetMails.Count(uid => uid == _uid));
             Assert.Equal(5, controller.ResetMails.Count(uid => uid != _uid));
             Assert.Equal(LoginThrottle.MailBlockedMessage, controller.ModelState["PID"]!.Errors.Single().ErrorMessage);
+        }
+
+        /// <summary>帳號不存在、已寄出與已達寄送上限須回覆相同內容。</summary>
+        [Fact]
+        public void CommitToResetPass_DoesNotRevealWhetherAccountExists()
+        {
+            using var controller = new TestableAccountController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+            var responses = new[] { "missing", $"user{_uid}", $"user{_uid}", $"user{_uid}", $"user{_uid}" }
+                .Select(pid => (ViewResult)controller.CommitToResetPass(new LoginViewModel { PID = pid }))
+                .Select(v => (v.ViewName, v.Model)).Distinct().ToList();
+
+            Assert.Single(responses);
+            Assert.NotNull(responses[0].Model);
+            Assert.True(controller.ModelState.IsValid);
+            Assert.Equal(3, controller.ResetMails.Count);
+        }
+
+        /// <summary>第二步只接受同一 Session 已通過密碼的帳號，忽略請求指定的帳號。</summary>
+        [Theory]
+        [InlineData(null, 0, false)]
+        [InlineData(0, -1, false)]
+        [InlineData(0, 60, true)]
+        public void TwoFactorAuth_RequiresPendingPasswordLogin(int? pending, int expiresIn, bool reachesCodeCheck)
+        {
+            using var controller = new TestableAccountController(_models);
+            controller.HttpContext.Connection.RemoteIpAddress = IP;
+            if (pending.HasValue)
+            {
+                controller.HttpContext.Session.SetString("PendingTwoFactor",
+                    $"{_uid + pending}|{DateTimeOffset.UtcNow.AddSeconds(expiresIn).ToUnixTimeSeconds()}");
+            }
+            var code = reachesCodeCheck ? "wrong"
+                : new Google.Authenticator.TwoFactorAuthenticator().GetCurrentPIN(System.Text.Encoding.Default.GetBytes("key"));
+
+            controller.TwoFactorAuth(new TwoFactorViewModel { UID = _uid + 1, CodeDigit = code });
+
+            Assert.Equal(reachesCodeCheck ? TwoFactorLogin.InvalidCodeMessage : "驗證逾時，請重新輸入帳號密碼!!",
+                controller.ModelState["CodeDigit"]!.Errors.Single().ErrorMessage);
         }
 
         /// <summary>已達上限時須在存取資料庫前就拒絕。</summary>

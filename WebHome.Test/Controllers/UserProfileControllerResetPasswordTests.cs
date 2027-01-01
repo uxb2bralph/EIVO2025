@@ -120,6 +120,8 @@ namespace WebHome.Test.Controllers
             _db.ChangeTracker.Clear();
             Assert.True(_db.UserProfile.Single(u => u.UID == RequesterUid).VerifyPassword("Passw0rd", out _));
             Assert.Empty(_db.ResetUserPassword);
+            // 舊憑證失效後為目前的使用者重新簽發
+            Assert.Single(controller.SignedInPids);
         }
 
         private ActionResult Invoke(bool activate, UserProfileViewModel viewModel)
@@ -151,6 +153,14 @@ namespace WebHome.Test.Controllers
             {
                 models = dbContext;
                 this.UseTestHttpContext();
+            }
+
+            public List<string> SignedInPids { get; } = new();
+
+            protected override bool SignInVerifiedUser(string pid)
+            {
+                SignedInPids.Add(pid);
+                return true;
             }
         }
 

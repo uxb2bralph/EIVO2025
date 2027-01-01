@@ -147,6 +147,14 @@ namespace TaskCenter.Core.Handlers
                 : new List<MenuGroupDto>();
         }
 
+        private const string StampClaim = "stamp";
+
+        /// <summary>token 的戳記是否仍符合帳號目前的密碼；密碼已變更、帳號停用或不存在時為 false。</summary>
+        public static bool IsCurrentCredential(ApplicationDbContext db, ClaimsPrincipal? principal)
+            => int.TryParse(principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid)
+                && CredentialStamp.IsValid(db.UserProfile.Where(u => u.UID == uid).FirstOrDefault(),
+                    principal!.FindFirst(StampClaim)?.Value, StampClaim);
+
         private static string HashRefreshToken(string refreshToken)
         {
             using var sha256 = SHA256.Create();
@@ -182,6 +190,12 @@ namespace TaskCenter.Core.Handlers
                 if (string.IsNullOrEmpty(userProfileIdClaim) || !int.TryParse(userProfileIdClaim, out var userProfileId))
                 {
                     _logger.LogWarning("Invalid or missing UserProfileId in refresh token");
+                    return null;
+                }
+
+                if (!IsCurrentCredential(_unitOfWork.Context, principal))
+                {
+                    _logger.LogWarning("Refresh token is revoked by password change or account status: {UserProfileId}", userProfileId);
                     return null;
                 }
 
@@ -257,6 +271,7 @@ namespace TaskCenter.Core.Handlers
                 new(ClaimTypes.Name, user.PID ?? string.Empty),
                 new(ClaimTypes.GivenName, user.UserName ?? string.Empty),
                 new("pid", user.PID ?? string.Empty),
+                new(StampClaim, CredentialStamp.Create(user, StampClaim)),
             };
 
             // 角色識別：帶入使用者主要角色（UserRole）與其所屬營業人 / 類別，供 API 端做角色與資料範圍判斷。
@@ -303,6 +318,7 @@ namespace TaskCenter.Core.Handlers
             {
                 new(ClaimTypes.NameIdentifier, user.UID.ToString()),
                 new("token_type", "refresh"),
+                new(StampClaim, CredentialStamp.Create(user, StampClaim)),
             };
 
             var tokenDescriptor = new SecurityTokenDescriptor

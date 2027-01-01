@@ -50,7 +50,7 @@ namespace WebHome.Properties
         public string ExceptionNotificationUrl { get; internal set; } = "~/Notification/DataUploadExceptionList";
         public string[] AllowCORS { get; set; } = { "http://localhost:5000", "http://localhost:5050", "https://egui.uxifs.com", "https://eguitest.uxifs.com" };
         /// <summary>
-        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則信任任何來源。
+        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則只信任本機。位於其他主機的代理之後時必須設定。
         /// </summary>
         public string[] KnownProxies { get; set; } = [];
         /// <summary>

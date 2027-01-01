@@ -56,10 +56,17 @@ namespace TaskCenter
                         options.KnownProxies.Add(address);
                     }
                 }
+
+                // 未設定時只信任本機的代理，否則用戶端可自訂來源 IP 繞過登入限流
+                if (options.KnownProxies.Count == 0)
+                {
+                    options.KnownProxies.Add(System.Net.IPAddress.Loopback);
+                    options.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
+                }
             });
 
             // 註冊 Cookie & JWT Authentication
-            var jwtKey = AppSettings.Default.Jwt.SecurityKey ?? "change_this_secret_key_please";
+            var jwtKey = AppSettings.Default.Jwt.RequireSecurityKey();
             var jwtIssuer = AppSettings.Default.Jwt.Issuer ?? "TaskCenter";
             var jwtAudience = AppSettings.Default.Jwt.Audience ?? "TaskCenterAudience";
             var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey));
@@ -105,6 +112,11 @@ namespace TaskCenter
                         if (string.Equals(tokenType, "refresh", StringComparison.Ordinal))
                         {
                             context.Fail("Refresh token cannot be used for authentication.");
+                        }
+                        else if (!Core.Handlers.LoginHandler.IsCurrentCredential(
+                            context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>(), context.Principal))
+                        {
+                            context.Fail("The password has been changed or the account is disabled.");
                         }
                         return Task.CompletedTask;
                     }

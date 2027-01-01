@@ -19,6 +19,50 @@ namespace TaskCenter.Test.Controllers
 {
     public class AuthControllerThrottleTests
     {
+        static AuthControllerThrottleTests() => AppSettings.Default.Jwt.SecurityKey = new string('k', 40);
+
+        [Theory]
+        [InlineData(null, false)]
+        [InlineData("too-short", false)]
+        [InlineData("EIVO03SecretKeyForJwtToken70762419", false)]
+        [InlineData("0123456789abcdef0123456789abcdef", true)]
+        public void JwtKey_MustBeConfigured(string? key, bool allowed)
+        {
+            var settings = new JwtSettings { SecurityKey = key };
+            if (allowed)
+            {
+                Assert.Equal(key, settings.RequireSecurityKey());
+            }
+            else
+            {
+                Assert.Throws<InvalidOperationException>(settings.RequireSecurityKey);
+            }
+        }
+
+        [Fact]
+        public async Task PasswordChange_RevokesAccessAndRefreshTokens()
+        {
+            using var db = new TestApplicationDbContext($"Auth_{Guid.NewGuid():N}");
+            var user = new UserProfile { UID = 1, PID = "revoke-test", Password2 = PasswordSecurity.Hash("Passw0rd") };
+            db.UserProfile.Add(user);
+            db.SaveChanges();
+
+            var services = new ServiceCollection().AddLogging();
+            services.AddAuthentication().AddCookie();
+            var context = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+            var handler = new LoginHandler(new ElementaryService(db));
+            var tokens = (await handler.AuthenticateAsync(new LoginDto { Id = user.PID, Password = "Passw0rd" }, context))!;
+            Assert.True(handler.ValidateToken(tokens.AccessToken!, out var principal));
+            Assert.True(LoginHandler.IsCurrentCredential(db, principal));
+            Assert.NotNull(await handler.RefreshTokenAsync(tokens.RefreshToken!, context));
+
+            user.SetPassword("N3wPassword");
+            db.SaveChanges();
+
+            Assert.False(LoginHandler.IsCurrentCredential(db, principal));
+            Assert.Null(await handler.RefreshTokenAsync(tokens.RefreshToken!, context));
+        }
+
         [Fact]
         public async Task Login_Returns429_AfterFiveFailures()
         {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace ModelCore.Security
 {
@@ -17,6 +18,7 @@ namespace ModelCore.Security
 
         private readonly object _lock = new();
         private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, int> _pending = new(StringComparer.Ordinal);
         private DateTimeOffset _nextPurge;
 
         /// <summary>
@@ -49,23 +51,82 @@ namespace ModelCore.Security
             }
         }
 
-        /// <summary>退回一次計數。</summary>
-        public void Release(string key)
+        /// <summary>
+        /// 開始一次結果未定的嘗試，須以 <see cref="Complete"/> 結束。已失敗次數達上限時回傳 false；
+        /// 「已失敗＋進行中」達上限時等候進行中的結果，逾時才回傳 false，故同時進行也不會超過上限。
+        /// </summary>
+        public bool TryBegin(TimeSpan timeout, params (string Key, int Limit)[] rules)
         {
+            var deadline = Environment.TickCount64 + (long)timeout.TotalMilliseconds;
             lock (_lock)
             {
-                if (_entries.TryGetValue(key, out var entry) && --entry.Count <= 0)
+                while (true)
                 {
-                    _entries.Remove(key);
+                    var now = timeProvider.GetUtcNow();
+                    Purge(now);
+
+                    var active = rules.Where(r => r.Limit > 0)
+                        .Select(r => (r.Key, r.Limit, Failed: Find(r.Key, now)?.Count ?? 0, Pending: _pending.GetValueOrDefault(r.Key)))
+                        .ToList();
+                    if (active.Any(r => r.Failed >= r.Limit))
+                    {
+                        return false;
+                    }
+
+                    if (active.All(r => r.Failed + r.Pending < r.Limit))
+                    {
+                        foreach (var (key, _) in rules)
+                        {
+                            _pending[key] = _pending.GetValueOrDefault(key) + 1;
+                        }
+                        return true;
+                    }
+
+                    var remaining = deadline - Environment.TickCount64;
+                    if (remaining <= 0)
+                    {
+                        return false;
+                    }
+                    Monitor.Wait(_lock, (int)remaining);
                 }
             }
         }
 
-        public void Reset(string key)
+        /// <summary>結束 <see cref="TryBegin"/> 開始的嘗試。</summary>
+        /// <param name="failed">是否計為失敗。</param>
+        /// <param name="resetKey">驗證成功時要清除失敗次數的鍵值。</param>
+        public void Complete(TimeSpan window, bool failed, string? resetKey, params (string Key, int Limit)[] rules)
         {
             lock (_lock)
             {
-                _entries.Remove(key);
+                var now = timeProvider.GetUtcNow();
+                foreach (var (key, limit) in rules)
+                {
+                    if (_pending.TryGetValue(key, out var pending) && pending > 1)
+                    {
+                        _pending[key] = pending - 1;
+                    }
+                    else
+                    {
+                        _pending.Remove(key);
+                    }
+
+                    if (failed && limit > 0)
+                    {
+                        var entry = Find(key, now);
+                        if (entry == null)
+                        {
+                            _entries[key] = entry = new Entry { ExpiresAt = now + window };
+                        }
+                        entry.Count++;
+                    }
+                }
+
+                if (resetKey != null)
+                {
+                    _entries.Remove(resetKey);
+                }
+                Monitor.PulseAll(_lock);
             }
         }
 

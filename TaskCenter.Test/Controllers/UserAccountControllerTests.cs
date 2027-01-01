@@ -111,6 +111,15 @@ namespace TaskCenter.Test.Controllers
             Assert.Equal(!allowed, response.Errors!.Contains("請選擇身份設定!!"));
         }
 
+        /// <summary>未注入查詢服務：通過授權者會停在查詢（500）。</summary>
+        [Theory]
+        [InlineData(StaffA, 403)]
+        [InlineData(ManagerA, 500)]
+        [InlineData(Admin, 500)]
+        public async Task GetList_RequiresAccountManager(int user, int expected)
+            => Assert.Equal(expected, Status(await CreateController(user).GetList(
+                new UserAccountQueryDto { OrgKeyId = CompanyA.EncryptKey() })));
+
         private UserAccountController CreateController(int user)
         {
             var role = _db.Set<UserRole>().Where(r => r.UID == user)

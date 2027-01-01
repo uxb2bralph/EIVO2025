@@ -96,6 +96,17 @@ namespace WebHome.Test.Security
             Assert.Equal(5, verified);
         }
 
+        /// <summary>進行中的登入不算失敗：同時送出多個正確密碼都須成功。</summary>
+        [Fact]
+        public async Task ConcurrentSuccesses_AreNotBlocked()
+        {
+            var results = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Factory.StartNew(
+                () => LoginThrottle.TryVerify(LoginThrottle.PasswordScope, _account, _ip,
+                    () => { Thread.Sleep(20); return "ok"; }, out var result) && result == "ok",
+                TaskCreationOptions.LongRunning)));
+            Assert.All(results, Assert.True);
+        }
+
         [Fact]
         public void Limiter_ResetsAfterWindow_AndZeroMeansUnlimited()
         {

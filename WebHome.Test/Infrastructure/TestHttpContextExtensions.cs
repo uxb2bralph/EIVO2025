@@ -29,6 +29,9 @@ namespace WebHome.Test.Infrastructure
             var profile = new UserProfileWrapper(db.UserProfile.Single(u => u.UID == uid));
             profile.DetermineUserRole();
             controller.HttpContext.SetCacheValue("userProfile", profile);
+            // Session 快取只在與登入 Cookie 為同一帳號時有效
+            controller.HttpContext.User = new(new System.Security.Claims.ClaimsIdentity(
+                [new System.Security.Claims.Claim("Name", profile.Entity.PID)], "Test"));
         }
 
         private sealed class NullTempDataProvider : ITempDataProvider

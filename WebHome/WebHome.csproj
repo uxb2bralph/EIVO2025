@@ -27,6 +27,8 @@
     <Content Remove="Views\AshxHelper\GetSample.cshtml" />
     <Content Remove="Views\InvoiceBusiness\Module\InvoiceCreated.cshtml" />
     <Content Remove="wwwroot\ts\index.ts" />
+    <!-- 測試頁不編譯也不發佈；開發時由 Razor 執行期編譯直接讀取原始檔 -->
+    <Content Remove="Views\_Test\**" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,6 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="Views\_Test\**" />
     <None Include="Views\AshxHelper\DumpExceptionLog.cshtml" />
     <None Include="Views\AshxHelper\GetSample.cshtml" />
     <None Include="Views\InvoiceBusiness\Module\InvoiceCreated.cshtml" />

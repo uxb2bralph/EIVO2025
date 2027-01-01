@@ -150,11 +150,17 @@ namespace CommonLib.Core.Controllers
             return viewResult;
         }
 
-        [AllowAnonymous]
+        // 不標示 AllowAnonymous：控制器要求登入時，其未列為 Action 的頁面也須登入
         [HttpGet]
         [HttpPost]
         public ActionResult HandleUnknownAction(string actionName, IFormCollection forms)
         {
+            // 只能開啟本控制器資料夾內的 View
+            if (String.IsNullOrEmpty(actionName) || actionName.Contains("..") || actionName.Contains('\\'))
+            {
+                return NotFound();
+            }
+
             ViewEngineResult viewResult = CheckView(actionName);
 
             if (viewResult.Success)

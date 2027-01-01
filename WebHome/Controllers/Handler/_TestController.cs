@@ -19,6 +19,7 @@ using Microsoft.Extensions.Primitives;
 
 using ClosedXML.Excel;
 using WebHome.Helper;
+using WebHome.Helper.Security.Authorization;
 using WebHome.Models;
 using WebHome.Models.ViewModel;
 using ModelCore.Models.ViewModel;
@@ -34,6 +35,8 @@ using Newtonsoft.Json;
 
 namespace WebHome.Controllers.Handler
 {
+    // 自訂篩選器不受 HandleUnknownAction 的匿名設定影響，_Test 的頁面一併受限
+    [RoleAuthorize(new Naming.RoleID[] { Naming.RoleID.ROLE_SYS })]
     public class _TestController : SampleController<InvoiceItem>
     {
         public _TestController(IServiceProvider serviceProvider) : base(serviceProvider)

@@ -35,7 +35,7 @@ namespace TaskCenter.Properties
         public long TimeoutTicks { get; set; } = 86400000000000;
         public string[] AllowCORS { get; set; } = { "http://localhost:5000", "http://localhost:5050", "http://localhost:5173", "https://egui.uxifs.com", "https://eguitest.uxifs.com" };
         /// <summary>
-        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則信任任何來源（與 WebHome 相同）。
+        /// 反向代理 IP；設定後只接受這些來源轉送的 X-Forwarded-For，空白則只信任本機（與 WebHome 相同）。位於其他主機的代理之後時必須設定。
         /// </summary>
         public string[] KnownProxies { get; set; } = [];
         /// <summary>登入須輸入兩步驟驗證碼；與 WebHome 的同名設定分開存放，兩站須一併開啟。</summary>
@@ -93,7 +93,19 @@ namespace TaskCenter.Properties
     {
         public string Issuer { get; set; } = "TaskCenter";
         public string Audience { get; set; } = "TaskCenterAudience";
-        public string SecurityKey { get; set; } = "EIVO03SecretKeyForJwtToken70762419";
+        /// <summary>簽章金鑰；無預設值，須於 App.settings.json 設定各環境自行產生的隨機值。</summary>
+        public string? SecurityKey { get; set; }
+
+        /// <summary>曾寫在原始碼中的預設金鑰；可能已隨預設設定存入既有的 App.settings.json，不可再使用。</summary>
+        private const string LeakedDefaultKey = "EIVO03SecretKeyForJwtToken70762419";
+
+        /// <summary>取得簽章金鑰；未設定、過短或仍為舊預設值時擲出例外，使網站無法啟動。</summary>
+        public string RequireSecurityKey()
+            => SecurityKey is { } key && key != LeakedDefaultKey && System.Text.Encoding.UTF8.GetByteCount(key) >= 32
+                ? key
+                : throw new InvalidOperationException(
+                    "請於 App_Data/App.settings.json 的 TaskCenter.Properties:Jwt:SecurityKey 設定至少 32 個字元的隨機金鑰（不可沿用舊的預設金鑰）。");
+
         public int ExpirationInMinutes { get; set; } = 60;
         /// <summary>Refresh token 有效時間（分鐘），預設 7 天。</summary>
         public int RefreshExpirationInMinutes { get; set; } = 1440 * 7;
